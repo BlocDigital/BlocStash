@@ -304,3 +304,9 @@ On ChromeOS, folders and drives are only visible to Linux after you share them: 
 New household uploads retain their original filenames on disk and are stored under `users/<username>/<year>/<month>/`. Capture date metadata is used when available; otherwise the file's last-modified date is used. Thumbnail files are stored alongside their original media with an internal dot-prefixed name. If the same account uploads two files with the same name on the same date, BlocStash adds a short unique suffix to the later stored copy; the filename shown in the library remains unchanged.
 
 Duplicate detection compares the filename (case-insensitive) **and** the file size. It does not read or hash the contents of selected or existing media, so it is quick. Two files with the same name but different sizes are treated as different photos; two different photos with exactly the same name and size would be flagged as duplicates. Before checking, BlocStash reloads the library from the server, so photos deleted on another device no longer count as duplicates.
+
+## Uploading many files
+
+When you tap the camera button, BlocStash shows a short reminder before the file picker opens: for the smoothest uploads, choose **up to 500 files at a time**. This is advice, not a hard limit. Very large selections can be slow and may run out of memory on a phone. If you have more, upload in batches; files already in your library are flagged as duplicates, so selecting them again is safe. Tick **Don't show this again** to hide the reminder on that device.
+
+While an upload runs, BlocStash asks the phone to keep the screen awake. On a secure (HTTPS) address it uses the browser's Screen Wake Lock. On a plain-HTTP home-network address, where that feature is not available, it plays a tiny muted video in the background instead. Uploads still pause if you switch to another app or lock the phone, so keep BlocStash open until they finish.
