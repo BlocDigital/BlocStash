@@ -226,6 +226,19 @@ async function householdApi(req,res,url) {
     }
     const lib=url.searchParams.get('scope') || 'personal';
     if (!['personal','shared'].includes(lib)) return send(res,400,'invalid library');
+    // Share personal items: the shared library shows the SAME item and files. Nothing is copied.
+    if (p === '/api/household/share' && method === 'POST') {
+      const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
+      const ids=[...new Set(Array.isArray(body&&body.ids)?body.ids.filter(x=>typeof x==='string'&&/^[a-z0-9]{8,64}$/i.test(x)):[])];
+      if(!ids.length) return send(res,400,'choose at least one item to share');
+      const mine=(household.personal[user.id]||{items:[]}).items;
+      const chosen=mine.filter(x=>x&&ids.includes(x.id));
+      if(!chosen.length) return send(res,404,'none of those items is in your personal library');
+      const sharedNow=household.shared.items, have=new Set(sharedNow.map(x=>x&&x.id));
+      const added=chosen.filter(x=>!have.has(x.id)).map(x=>({...x, ownerId:user.id}));
+      if(added.length){ household.shared={items:[...sharedNow,...added]}; await saveHouse(); }
+      return send(res,200,JSON.stringify({shared:added.map(x=>x.id),alreadyShared:chosen.length-added.length}),MIME.json,{'Cache-Control':'no-store'});
+    }
     if (p === '/api/household/index' && method === 'GET') {
       const data=lib==='shared'?household.shared:(household.personal[user.id]||{items:[]});
       return send(res,200,JSON.stringify(data),MIME.json,{'Cache-Control':'no-store'});
@@ -287,9 +300,16 @@ async function householdApi(req,res,url) {
       const original=`o_${item.id}.${item.ext}`, thumb=`t_${item.id}.jpg`, names=[original,...(item.th?[thumb]:[])];
       const owner=lib==='shared'?(item.ownerId||user.id):user.id;
       const originalName=`o_${item.id}.${item.ext}`;const ownership=household.assetOwners[originalName];
-      if(!ownership || ownership.scope!==lib || (ownership.userId!==user.id && user.role!=='admin')) return send(res,403,'you do not own this media');
+      if(!ownership || (ownership.userId!==user.id && !(lib==='shared' && user.role==='admin'))) return send(res,403,'you do not own this media');
+      // Is the same item still shown in the other library? If so, only this library's entry goes; the files stay.
+      const otherList=lib==='shared'?(household.personal[owner]?.items||[]):household.shared.items;
+      const stillShown=otherList.some(x=>x&&x.id===item.id);
       if(lib==='shared' && owner!==user.id && user.role!=='admin') return send(res,403,'cannot trash another member\'s item');
       const moved=[];
+      // Take the item out of THIS library now (don't rely on the client's next save).
+      if(lib==='shared') household.shared={items:household.shared.items.filter(x=>!(x&&x.id===item.id))};
+      else household.personal[user.id]={items:(household.personal[user.id]?.items||[]).filter(x=>!(x&&x.id===item.id))};
+      if(stillShown){ household.trash.push({id:newId(),item,files:[],userId:user.id,scope:lib,deleted:Date.now()}); await saveHouse(); return send(res,200,'{}',MIME.json); }
       try { for(const name of names){const stored=`${Date.now()}_${crypto.randomBytes(5).toString('hex')}_${name}`, originalPath=relativeMediaPath(name);try{await fsp.rename(path.join(mediaDir(),originalPath),path.join(trashDir(),stored));moved.push({name,stored,originalPath});}catch(e){if(e.code!=='ENOENT')throw e;}} }
       catch(e){for(const x of moved){const dest=path.join(mediaDir(),x.originalPath||x.name);await fsp.mkdir(path.dirname(dest),{recursive:true});await fsp.rename(path.join(trashDir(),x.stored),dest).catch(()=>{});}throw e;}
       for(const f of moved)delete household.assetOwners[f.name];household.trash.push({id:newId(),item,files:moved,userId:user.id,scope:lib,deleted:Date.now()});await saveHouse();return send(res,200,'{}',MIME.json);
@@ -315,6 +335,7 @@ async function householdApi(req,res,url) {
       if(!entry) return send(res,404,'trash item not found');
       const occupied=new Set([...referencedNames('personal',user.id),...referencedNames('shared',user.id)]);
       if(entry.files.some(x=>occupied.has(x.name))) return send(res,409,'a file with this identifier already exists');
+      if(!entry.files.length){ try{ await fsp.access(mediaFile(`o_${entry.item.id}.${entry.item.ext}`)); }catch(e){ return send(res,409,'The original file was deleted, so this item cannot be restored.'); } }
       for(const f of entry.files) { await fsp.rename(path.join(trashDir(),f.stored),path.join(mediaDir(),f.name)); household.assetOwners[f.name]={scope:entry.scope,userId:entry.userId}; }
       if(entry.scope==='shared' && !entry.item.ownerId)entry.item.ownerId=entry.userId;
       const target=entry.scope==='shared'?household.shared:(household.personal[entry.userId]||{items:[]});

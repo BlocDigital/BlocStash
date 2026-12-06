@@ -181,7 +181,7 @@ main{flex:1;overflow:auto;padding-bottom:170px;scrollbar-width:thin;scrollbar-co
   <main id="main"></main>
   <div id="map"><div id="mapnote"></div></div>
   <nav id="tabs"></nav>
-  <div id="selbar" hidden><button class="link" id="sx">Done</button><b id="sn">0 selected</b><button class="link" id="sall">Select all</button><button class="link" id="sa">Album</button><button class="link danger" id="sd">Delete</button></div>
+  <div id="selbar" hidden><button class="link" id="sx">Done</button><b id="sn">0 selected</b><button class="link" id="sall">Select all</button><button class="link" id="sa">Album</button><button class="link" id="ss" hidden>Share</button><button class="link danger" id="sd">Delete</button></div>
   <button id="fab" aria-label="Add photos"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
   <input type="file" id="file" accept="image/*,video/*" multiple hidden>
   <section id="uploadPanel" role="status" aria-live="polite" hidden><div class="uphead"><span id="uploadTitle">Preparing your photos…</span><button id="uploadHide" type="button">Hide</button></div><div class="updetail" id="uploadDetail">BlocStash is working. Keep this page open while your files are saved.</div><div class="uptrack"><div class="upfill" id="uploadFill"></div></div><div class="upfoot" id="uploadFoot">Your selected files are being added to your library.</div></section>
@@ -309,7 +309,7 @@ function render(){if(!cfg)return;
   $("#app").classList.toggle("onmap",tab==="map");
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===tab)));
   $("#bar").hidden=tab!=="photos"&&tab!=="fav";$("#tabs").hidden=!!sel;$("#selbar").hidden=!sel;$("#fab").hidden=!!sel||tab==="map"||tab==="albums";
-  $("#selb").hidden=tab==="map"||tab==="albums";$("#selb").textContent=sel?"Done":"Select";if(sel){$("#sn").textContent=sel.size+" selected";$("#sall").textContent=view.length&&view.every(it=>sel.has(it.id))?"Select none":"Select all";}
+  $("#selb").hidden=tab==="map"||tab==="albums";$("#ss").hidden=!(cfg&&cfg.mode==="household"&&cfg.scope==="personal");$("#selb").textContent=sel?"Done":"Select";if(sel){$("#sn").textContent=sel.size+" selected";$("#sall").textContent=view.length&&view.every(it=>sel.has(it.id))?"Select none":"Select all";}
   $("#meta").textContent=(cfg.mode==="household"?(cfg.scope==="shared"?"Shared · ":"Personal · "):"")+ (idx.items.length?`${idx.items.length} ${idx.items.length===1?"memory":"memories"} · ${fmt(idx.items.reduce((n,i)=>n+(i.size||0),0))}`:"Your happy place");
   const cr=$("#crumb");cr.textContent="";if(album){const c=el("button","chip","Album: "+album+"  ✕");c.onclick=()=>{album="";render()};cr.append(c)}
   if(tab==="map")drawMap();else{$("#map").style.display="none";tab==="albums"?albums():grid(vis())}}
@@ -345,6 +345,16 @@ $("#selb").onclick=()=>{sel=sel?null:new Set();selectionAnchor=null;render()};$(
 $("#sall").onclick=()=>{if(!sel)return;const all=view.length&&view.every(it=>sel.has(it.id));if(all)view.forEach(it=>sel.delete(it.id));else view.forEach(it=>sel.add(it.id));selectionAnchor=view[0]?.id||null;render()};
 document.addEventListener("keydown",e=>{if(!sel||$("#lb").classList.contains("open")||$("#dlg").classList.contains("open"))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="a"){e.preventDefault();view.forEach(it=>sel.add(it.id));selectionAnchor=view[0]?.id||null;render()}if(e.key==="Escape"){sel=null;selectionAnchor=null;render()}});
 $("#sa").onclick=async()=>{const its=idx.items.filter(i=>sel.has(i.id));if(its.length&&await setAlbum(its)){sel=null;render()}};
+// Share: adds a copy to the Shared library. The personal item stays where it is.
+async function shareCopies(its){
+  try{await flushSave()}catch(e){toast("Couldn’t save your library first. Try again.",5000);return}
+  let r;try{r=await fetch("/api/household/share",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:its.map(i=>i.id)})})}catch(e){toast("Couldn’t reach the server",5000);return}
+  if(!r.ok){toast((await r.text())||"Could not share",5000);return}
+  const d=await r.json(),n=d.shared.length,skip=d.alreadyShared||0;
+  sel=null;selectionAnchor=null;render();
+  toast(n?`Shared ${n} item${n>1?"s":""} with the household`+(skip?` (${skip} already shared)`:""):"Already shared",5000);
+}
+$("#ss").onclick=async()=>{const its=idx.items.filter(i=>sel.has(i.id));if(!its.length)return;if(await ask(`Share ${its.length} item${its.length>1?"s":""} with the household? It also appears in the Shared library. Nothing is copied; deleting it from Personal keeps it in Shared, and deleting it from Shared keeps it in Personal.`))await shareCopies(its)};
 $("#sd").onclick=async()=>{const its=idx.items.filter(i=>sel.has(i.id));if(its.length&&await ask(`Move ${its.length} item${its.length>1?"s":""} to trash? You can restore them for 30 days.`)){sel=null;toast("Deleting…");await remove(its);toast("Deleted")}};
 async function remoteInfo(refresh){const r=await fetch("/api/household/remote"+(refresh?"?refresh=1":""),{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error("remote status failed");return r.json()}
 async function showRemote(){
@@ -447,7 +457,7 @@ $("#fab").onclick=()=>{
   const chk=document.createElement("input");chk.type="checkbox";const lab=el("label","tip-check");lab.append(chk,document.createTextNode(" Don't show this again"));
   modal("Before you upload",[
     el("p","","For the smoothest uploads, choose up to 500 files at a time. Very large selections can be slow and may run out of memory on a phone."),
-    el("p","","Have more? Upload in batches. Files already in your library are flagged as duplicates, so selecting them again is safe."),
+    el("p","","Have more? Upload in batches. Files already in your library are flagged as duplicates, so selecting them again is safe."),el("p","","When you've picked your photos, tap the tick button once and wait for the upload to start. When choosing photos, open Format settings and select Current."),
     el("p","","BlocStash asks your phone to keep the screen awake while uploading. Uploads pause if you switch to another app or lock the phone."),
     lab],
     [["Cancel",null],["Choose files","go","",()=>{if(chk.checked)LS.setItem("stash.skipUploadTip","1");open()}]]);
