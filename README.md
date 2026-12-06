@@ -226,9 +226,29 @@ BlocStash now limits password guessing: after **5** wrong passwords from the sam
 - **Personal:** each member can view and manage their own private library. The household administrator cannot read another member's private library.
 - **Shared:** everyone can view the household collection. Members can modify and delete their own contributions. The administrator can manage all shared content.
 - **Trash:** deleted items are recoverable for 30 days. The trash view follows the same privacy boundary: members see their own deleted items; the administrator can manage shared-library trash but not private-library trash.
+- **Sharing:** you can share items from Personal to Shared (see below). A shared item is the same photo or video, not a copy.
 - **Sessions:** each browser gets an individual server-side session. Signing out revokes that session.
 
 The library selector in the app switches between Personal and Shared without signing out.
+
+## Sharing from Personal to Shared
+
+To share photos or videos with the household, open your **Personal** library, select the items (or select all the photos in an album), tap **Share**, and confirm.
+
+- The items then appear in the **Shared** library for everyone in the household.
+- **Nothing is copied.** Shared items point to the same files on the server, so sharing uses no extra disk space.
+- The item stays in your Personal library. Sharing the same item again does nothing.
+- You can share a single photo or a whole album this way.
+
+Deleting works per library:
+
+- **Delete from Personal:** the item leaves Personal, but stays in Shared, and its files are kept.
+- **Delete from Shared:** the item leaves Shared, but stays in Personal, and its files are kept.
+- **Delete from both:** the files move to the trash. You can restore the item for 30 days, as long as its files are still in the trash.
+
+Edits do not carry over between the two libraries. A favourite or album you set on the Shared copy does not change the Personal copy, and the reverse.
+
+Only the person who shared an item (or the administrator) can delete it from Shared.
 
 ## Data location
 
@@ -308,5 +328,10 @@ Duplicate detection compares the filename (case-insensitive) **and** the file si
 ## Uploading many files
 
 When you tap the camera button, BlocStash shows a short reminder before the file picker opens: for the smoothest uploads, choose **up to 500 files at a time**. This is advice, not a hard limit. Very large selections can be slow and may run out of memory on a phone. If you have more, upload in batches; files already in your library are flagged as duplicates, so selecting them again is safe. Tick **Don't show this again** to hide the reminder on that device.
+
+The reminder also tells you two things to do when you upload from your phone:
+
+- After you have selected your photos, tap the **tick** button once and wait for the upload to start.
+- When choosing photos, open **Format settings** and select **Current**.
 
 While an upload runs, BlocStash asks the phone to keep the screen awake. On a secure (HTTPS) address it uses the browser's Screen Wake Lock. On a plain-HTTP home-network address, where that feature is not available, it plays a tiny muted video in the background instead. Uploads still pause if you switch to another app or lock the phone, so keep BlocStash open until they finish.
