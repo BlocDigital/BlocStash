@@ -1,6 +1,6 @@
 # BlocStash Household Edition
 
-BlocStash is a local-first household photo and video library. One computer — a Windows PC, or a Chromebook/Linux machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi.
+BlocStash is a local-first household photo and video library. One computer — a Windows PC, or a Chromebook/Linux machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
 
 ## Quick start (Windows)
 
@@ -11,20 +11,15 @@ You need a Windows PC to act as the server (using a Chromebook or Linux machine 
 ### 1. Start the server
 
 1. Install [Node.js](https://nodejs.org/) 18 or newer. (Optional but recommended: install [Python 3](https://www.python.org/downloads/) so the invitation QR code can be drawn. During setup, tick **Add python.exe to PATH**. Without Python you can still share the invitation link.)
-2. Go to the [BlocStash Releases page](https://github.com/BlocDigital/BlocStash/releases), download the **latest** release (the zip file), and extract it to a permanent folder, for example `C:\Users\<you>\BlocStash`.
-3. Double-click **`start-blocstash.bat`**. A terminal window opens and prints the addresses you need:
+2. Extract this project([Release1.0](https://github.com/BlocDigital/BlocStash/releases/tag/v1.0)) to a permanent folder, for example `C:\Users\<you>\BlocStash`.
+3. Double-click **`start-blocstash.bat`**. A terminal window opens and prints two addresses:
 
 ![Terminal showing the localhost address and the phone address](docs/screenshots/01-start-server.png)
 
 - **(1) `On this computer`** – open this address in a browser on the PC.
 - **(2) `On your phone`** – the PC's address on your home network. Phones and other computers use this one.
-- **(3) `Remote (Tailscale)`** – only appears when Tailscale is running on this computer. This one address works at home **and** away, so members use it everywhere (see [Access from anywhere](#access-from-anywhere-free-with-tailscale)). If you have not set up Tailscale, the line just says how to.
 
-> ### ⚠️ DO NOT CLOSE THE TERMINAL WINDOW
->
-> **Closing it shuts down the BlocStash server.** While the server is stopped, **nobody can upload photos or videos and nobody can browse the galleries**, at home or away. The window prints a big red warning to remind you.
->
-> Minimise the window instead of closing it. To stop BlocStash on purpose, press `Ctrl+C`. To start it again, double-click `start-blocstash.bat`.
+Keep the terminal window open while you use BlocStash. Closing it stops the server.
 
 > **Windows Firewall:** the first time you start the server, Windows asks whether to allow Node.js. Tick **Private networks** and choose **Allow access**. If you missed the prompt, open *Windows Security → Firewall & network protection → Allow an app through firewall* and enable **Node.js JavaScript Runtime** for **Private**.
 >
@@ -72,6 +67,21 @@ Only the administrator can invite people, and registration is invite-only.
 
 Invitations expire after **five minutes** and work **once**. If it has expired, just create a new one.
 
+### Photo backup and sync
+
+Use **Add photos** to select the photos and videos you want to back up. BlocStash queues the selected items and uploads them from oldest to newest.
+
+- The upload panel shows animated progress, the percentage complete, uploaded and remaining counts, and the file currently being processed.
+- You can hide or minimise the progress panel and continue browsing BlocStash. Hiding the panel does **not** cancel the upload queue.
+- BlocStash uses three concurrent upload workers. Failed items can be retried.
+- Completed uploads are checkpointed in the browser. If an upload is interrupted, select the same files again with **Add photos**; BlocStash checks the saved progress and skips items it has already completed.
+- When a potential duplicate is detected, choose whether to skip it or keep the additional copy. Duplicate matching is based on filenames, not a comparison of the actual photo or video contents.
+- Keep BlocStash open while an upload is running. Minimising it may continue to work, depending on the browser and operating system. Switching apps or locking the phone can suspend background activity. Closing the tab/window or force-quitting the browser stops the active upload; unfinished items can be resumed by selecting the files again.
+- On iPhone and iPad, the browser cannot silently scan your entire Photos library. You must select the media you want to upload, and select unfinished files again after an interruption. The browser's Photos picker and device memory may also limit how many items you can select at once, so use manageable selections if a very large selection becomes slow or unresponsive.
+
+
+> **iPhone/iPad tip:** In the iOS Photos picker, tap the three dots at the bottom-left → **Options** → under **Format**, choose **Current**. This has been the fastest option observed for large selections. **Automatic** and **Most Compatible** may take longer or fail on some devices. If the picker becomes slow or unresponsive, select a smaller group; see [Photo backup and sync](#photo-backup-and-sync) for how to resume after an interruption.
+
 Want to connect from outside your home? See [Access from anywhere](#access-from-anywhere-free-with-tailscale).
 
 ### Auto-start with Windows (optional)
@@ -101,8 +111,6 @@ Because this runs inside your desktop session, the **Storage** folder picker con
 7. Click **OK** to save the task.
 
 > If you set `STASH_DIR` in `start-blocstash.bat`, set the same environment variable in Windows (*System Properties → Environment Variables*) when using Task Scheduler so `node` picks it up.
->
-> **Using Tailscale?** If the server starts before Tailscale has connected, open **Settings → Remote access** and tap **Check again**.
 
 ### Troubleshooting
 
@@ -131,14 +139,14 @@ The server runs inside the Chromebook's Linux environment. This needs a Chromebo
    ```
 
    If `node -v` shows a version older than 18, install a newer Node.js from <https://nodejs.org/en/download>. Python 3 is only used to draw the invitation QR code.
-3. **Put BlocStash in your Linux files.** Download the **latest** zip from the [BlocStash Releases page](https://github.com/BlocDigital/BlocStash/releases), copy it into **Linux files** in the Files app, then in the Terminal (replace `<downloaded-file>` with the zip's file name):
+3. **Put BlocStash in your Linux files.** In the Files app, copy the project zip into **Linux files**, then in the Terminal:
 
    ```bash
-   cd ~ && unzip <downloaded-file>.zip -d blocstash && cd blocstash
+   cd ~ && unzip blocstash-updated.zip -d blocstash && cd blocstash
    ./start-blocstash.sh
    ```
 
-   (If the zip unpacks into one extra folder, `cd` into that folder before starting. If you get "permission denied", run `sh start-blocstash.sh` instead.)
+   (If you get "permission denied", run `sh start-blocstash.sh` instead.)
 4. **Forward the port so other devices can reach it.** Phones cannot reach the Linux container directly. Go to *Settings → Advanced → Developers → Linux → Port forwarding*, add **TCP port 8787**, and make sure it is switched on.
 5. **Find the Chromebook's IP address:** *Settings → Network →* select your Wi-Fi network. Other devices open `http://<that IP address>:8787`.
 6. Open `http://localhost:8787` in Chrome on the Chromebook and create the administrator account as described above. To make invitation QR codes use the Chromebook's address, stop the server and start it again with the address set:
@@ -172,7 +180,7 @@ By default BlocStash only works on your home Wi-Fi. To use it away from home, Bl
 Start the server as usual. If Tailscale is running, the terminal shows an extra line with the remote address:
 
 ```text
-Remote (Tailscale): http://100.x.y.z:8787  or  http://your-pc.your-network.ts.net:8787
+From anywhere (Tailscale): http://100.x.y.z:8787  or  http://your-pc.your-network.ts.net:8787
 ```
 
 The administrator can also see it in the app: **Settings → Remote access**. Tap **Check again** if you installed Tailscale after starting BlocStash.
@@ -226,29 +234,9 @@ BlocStash now limits password guessing: after **5** wrong passwords from the sam
 - **Personal:** each member can view and manage their own private library. The household administrator cannot read another member's private library.
 - **Shared:** everyone can view the household collection. Members can modify and delete their own contributions. The administrator can manage all shared content.
 - **Trash:** deleted items are recoverable for 30 days. The trash view follows the same privacy boundary: members see their own deleted items; the administrator can manage shared-library trash but not private-library trash.
-- **Sharing:** you can share items from Personal to Shared (see below). A shared item is the same photo or video, not a copy.
 - **Sessions:** each browser gets an individual server-side session. Signing out revokes that session.
 
 The library selector in the app switches between Personal and Shared without signing out.
-
-## Sharing from Personal to Shared
-
-To share photos or videos with the household, open your **Personal** library, select the items (or select all the photos in an album), tap **Share**, and confirm.
-
-- The items then appear in the **Shared** library for everyone in the household.
-- **Nothing is copied.** Shared items point to the same files on the server, so sharing uses no extra disk space.
-- The item stays in your Personal library. Sharing the same item again does nothing.
-- You can share a single photo or a whole album this way.
-
-Deleting works per library:
-
-- **Delete from Personal:** the item leaves Personal, but stays in Shared, and its files are kept.
-- **Delete from Shared:** the item leaves Shared, but stays in Personal, and its files are kept.
-- **Delete from both:** the files move to the trash. You can restore the item for 30 days, as long as its files are still in the trash.
-
-Edits do not carry over between the two libraries. A favourite or album you set on the Shared copy does not change the Personal copy, and the reverse.
-
-Only the person who shared an item (or the administrator) can delete it from Shared.
 
 ## Data location
 
@@ -323,15 +311,4 @@ On ChromeOS, folders and drives are only visible to Linux after you share them: 
 
 New household uploads retain their original filenames on disk and are stored under `users/<username>/<year>/<month>/`. Capture date metadata is used when available; otherwise the file's last-modified date is used. Thumbnail files are stored alongside their original media with an internal dot-prefixed name. If the same account uploads two files with the same name on the same date, BlocStash adds a short unique suffix to the later stored copy; the filename shown in the library remains unchanged.
 
-Duplicate detection compares the filename (case-insensitive) **and** the file size. It does not read or hash the contents of selected or existing media, so it is quick. Two files with the same name but different sizes are treated as different photos; two different photos with exactly the same name and size would be flagged as duplicates. Before checking, BlocStash reloads the library from the server, so photos deleted on another device no longer count as duplicates.
-
-## Uploading many files
-
-When you tap the camera button, BlocStash shows a short reminder before the file picker opens: for the smoothest uploads, choose **up to 500 files at a time**. This is advice, not a hard limit. Very large selections can be slow and may run out of memory on a phone. If you have more, upload in batches; files already in your library are flagged as duplicates, so selecting them again is safe. Tick **Don't show this again** to hide the reminder on that device.
-
-The reminder also tells you two things to do when you upload from your phone:
-
-- After you have selected your photos, tap the **tick** button once and wait for the upload to start.
-- When choosing photos, open **Format settings** and select **Current**.
-
-While an upload runs, BlocStash asks the phone to keep the screen awake. On a secure (HTTPS) address it uses the browser's Screen Wake Lock. On a plain-HTTP home-network address, where that feature is not available, it plays a tiny muted video in the background instead. Uploads still pause if you switch to another app or lock the phone, so keep BlocStash open until they finish.
+Duplicate detection compares filenames only (case-insensitive). It does not read or hash the contents of selected or existing media, so it is substantially quicker, but two different files with the same filename are treated as potential duplicates.
