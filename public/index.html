@@ -35,7 +35,8 @@ header{padding:18px 20px 8px;display:flex;justify-content:space-between;align-it
 .header-left{min-width:0;display:flex;flex-direction:column;gap:6px}
 #library{width:max-content;max-width:150px;font:700 13px Body,system-ui,sans-serif!important;appearance:none;-webkit-appearance:none;background:var(--surf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%2369767F' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 30px 7px 12px;box-shadow:0 1px 2px rgba(16,27,34,.04)}
 h1{font:700 28px/1 Body,system-ui,sans-serif;margin:0;letter-spacing:-.005em}
-h1::after{content:"";display:inline-block;width:.27em;height:.27em;border-radius:0;background:var(--sun);margin-left:.09em}
+#logoSquare{display:inline-block;flex:none;width:.27em;height:.27em;background:var(--sun);margin-left:.09em;vertical-align:middle}
+#versionBadge{display:inline-block;margin-left:7px;vertical-align:middle;position:relative;top:-2px;font:500 10px/1.2 Body,system-ui,sans-serif;letter-spacing:.07em;color:var(--mut);opacity:.78}
 #meta{display:block;color:var(--mut);font-size:12.5px;letter-spacing:.02em;margin-top:5px}
 .link{background:var(--surf);border:1px solid var(--line);color:var(--ink);font-weight:700;font-size:13.5px;padding:8px 13px;border-radius:12px;box-shadow:0 1px 2px rgba(16,27,34,.05);transition:border-color .15s,transform .12s,box-shadow .15s}
 .link:active{transform:scale(.97)}
@@ -91,6 +92,13 @@ main{flex:1;overflow:auto;padding-bottom:170px;scrollbar-width:thin;scrollbar-co
 #uploadPanel{position:fixed;left:12px;right:12px;bottom:calc(92px + var(--sab));z-index:1500;background:var(--surf);background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:15px 18px;box-shadow:0 18px 44px -14px rgba(16,27,34,.4);max-width:520px;margin:auto}
 #refreshBtn:disabled{opacity:.45;pointer-events:none}
 #uploadPanel .uphead{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700}
+#uploadPanel .upbrand{display:flex;align-items:center;gap:10px;min-width:0}
+#uploadPanel .uporb{width:34px;height:34px;flex:0 0 34px;border-radius:12px;background:linear-gradient(145deg,var(--sun2),#E2A23B);display:grid;place-items:center;color:#17232a;box-shadow:0 5px 14px rgba(226,162,59,.25)}
+#uploadPanel .uporb svg{width:19px;height:19px;animation:sync-orbit 2.2s linear infinite}
+@keyframes sync-orbit{to{transform:rotate(360deg)}}
+#uploadPanel .upstats{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:12px;color:var(--mut)}
+#uploadPanel .upwarning{margin-top:11px;padding:9px 10px;border-radius:11px;background:rgba(205,119,55,.11);color:var(--ink);font-size:11px;line-height:1.4}
+#uploadPanel .upwarning b{color:#b66a2d}
 #uploadPanel .updetail{font-size:13px;color:var(--mut);margin-top:3px;overflow-wrap:anywhere}
 #uploadPanel .uptrack{height:6px;border-radius:20px;background:var(--line);overflow:hidden;margin-top:12px}
 #uploadPanel .upfill{height:100%;width:0;background:linear-gradient(90deg,var(--sun),var(--sun2));border-radius:20px;transition:width .2s}
@@ -172,19 +180,81 @@ main{flex:1;overflow:auto;padding-bottom:170px;scrollbar-width:thin;scrollbar-co
 .mrow .role{margin:0;background:transparent;color:var(--mut);border:1px solid var(--line)}
 @media(max-width:560px){.sprof{flex-wrap:wrap}.sstats{width:100%;justify-content:flex-start;text-align:left;gap:26px;padding-top:12px;border-top:1px solid var(--line)}}
 .tip-check{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px;color:var(--mut);cursor:pointer}#card .tip-check input{width:18px;height:18px;padding:0;margin:0;flex:none;border-radius:5px;accent-color:var(--sun)}
+/* ---- Selection bar: larger, clearer, touch-friendly ---- */
+#selbar{width:min(94vw,920px);gap:12px;padding:12px 12px 12px 14px;border-radius:32px;bottom:calc(18px + var(--sab));align-items:center;justify-content:space-between;flex-wrap:nowrap;box-shadow:0 26px 60px -18px rgba(16,27,34,.5),0 2px 8px rgba(16,27,34,.08),inset 0 1px 0 rgba(255,255,255,.35)}
+#selbar #sn{display:flex;align-items:center;gap:10px;font:700 16px/1 Body,system-ui,sans-serif;white-space:nowrap;padding:0 10px;color:var(--ink);min-width:max-content}
+#selbar #sn::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--sun);box-shadow:0 0 0 4px var(--ring)}
+#selbar .sgrp{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:nowrap}
+#selbar .link{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:13px 20px;border-radius:18px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;background:var(--surf);border:1px solid var(--line);box-shadow:0 1px 2px rgba(16,27,34,.06),0 6px 16px -10px rgba(16,27,34,.4);transition:transform .12s,box-shadow .15s,background .15s,border-color .15s}
+#selbar .link:active{transform:scale(.96)}
+#selbar .link svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#selbar .link.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--mut);padding:13px 14px}
+#selbar .link.gold{background:linear-gradient(145deg,var(--sun2),#E2A23B);border-color:transparent;color:#101B22;box-shadow:0 12px 24px -12px rgba(226,162,59,.85),inset 0 1px 0 rgba(255,255,255,.55)}
+#selbar .link.ink{background:var(--ink);border-color:transparent;color:var(--bg);box-shadow:0 12px 24px -14px rgba(16,27,34,.7)}
+#selbar .link.danger{background:color-mix(in srgb,var(--danger) 11%,transparent);border-color:color-mix(in srgb,var(--danger) 26%,transparent);color:var(--danger);box-shadow:none}
+@media (hover:hover){#selbar .link:not(.ghost):hover{transform:translateY(-1px);box-shadow:0 14px 26px -12px rgba(16,27,34,.5)}#selbar .link.ghost:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}}
+@media (max-width:760px){
+  #selbar{flex-wrap:wrap;justify-content:center;border-radius:28px;padding:12px;gap:10px}
+  #selbar #sn{flex:1 1 auto;justify-content:center;font-size:16px;padding:0 4px;min-width:0}
+  #selbar .sgrp{margin-left:0;flex-wrap:wrap;justify-content:center;width:100%;order:9}
+  #selbar .link{padding:12px 15px;font-size:15px;border-radius:16px}
+  #selbar .link.ghost{padding:12px 10px}
+  #selbar > .link.ghost{padding:10px 8px;font-size:14px}
+}
+@media (max-width:400px){#selbar .link{padding:11px 12px;font-size:14px}#selbar .link svg{width:18px;height:18px}}
+#tour{position:fixed;inset:0;z-index:5000}
+#tour[hidden]{display:none}
+#tour .t-hole{position:fixed;border-radius:18px;border:2px solid var(--sun);box-shadow:0 0 0 9999px rgba(8,12,20,.68),0 0 0 6px rgba(232,176,74,.22);transition:all .32s cubic-bezier(.2,.75,.25,1);pointer-events:none}
+#tour .t-card{position:fixed;background:var(--surf);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:18px 18px 14px;box-shadow:0 30px 70px -20px rgba(0,0,0,.55);transition:top .32s cubic-bezier(.2,.75,.25,1),left .32s cubic-bezier(.2,.75,.25,1)}
+#tour .t-step{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
+#tour h3{font:400 24px/1.15 Display,Georgia,serif;margin:6px 0 6px}
+#tour p{margin:0;color:var(--mut);font-size:15px;line-height:1.45}
+#tour .t-foot{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+#tour .t-dots{display:flex;gap:6px;flex:1;justify-content:center}
+#tour .t-dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+#tour .t-dots i.on{background:var(--sun);width:18px;border-radius:6px}
+#tour .t-nav{display:flex;gap:8px}
+#tour button{font:inherit;font-weight:700;font-size:14px;border-radius:12px;padding:10px 14px;cursor:pointer;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#tour button:disabled{opacity:.35;cursor:default}
+#tour .t-skip{background:none;border-color:transparent;color:var(--mut);padding-left:0}
+#tour .t-next{background:linear-gradient(145deg,var(--sun2),#E2A23B);color:#101B22;border-color:transparent;min-width:84px}
+#tour button:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+
+#zoomBar{display:flex;align-items:center;gap:4px;background:var(--surf);border:1px solid var(--line);border-radius:999px;padding:3px;box-shadow:0 1px 2px rgba(16,27,34,.05);flex:none}
+#zoomBar[hidden]{display:none}
+#zoomBar button{width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);font:700 20px/1 Body,system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
+#zoomBar button:disabled{opacity:.35;cursor:default}
+#zoomBar button:active{transform:scale(.94)}
+#zlab{min-width:66px;text-align:center;font-size:13px;font-weight:700;letter-spacing:.01em;color:var(--ink)}
+#bar .brow{display:flex;align-items:center;gap:10px}
+#bar .brow #q{flex:1;min-width:0}
+#main{touch-action:pan-y}
+.grid.dense{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:3px}
+.grid.dense .tile{border-radius:6px;box-shadow:none;contain-intrinsic-size:84px 84px}
+@media (min-width:900px){.grid.dense{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:4px}.grid.dense .tile{border-radius:8px}}
+.zc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 16px;padding:18px 20px}
+.zc{border:0;background:none;text-align:left;padding:0;color:var(--ink)}
+.zc .cv{aspect-ratio:1;border-radius:18px;overflow:hidden;background:var(--line);box-shadow:var(--soft);transition:transform .25s,box-shadow .25s}
+.zc.year .cv{aspect-ratio:1.2}
+.zc img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s cubic-bezier(.2,.7,.2,1)}
+.zc b{display:block;margin-top:10px;font:400 18px Display,Georgia,serif}
+.zc span{color:var(--mut);font-size:13px}
+@media (hover:hover){.zc:hover .cv{transform:translateY(-3px);box-shadow:0 14px 30px -14px rgba(16,27,34,.45)}.zc:hover img{transform:scale(1.05)}}
+@media (max-width:520px){.zc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;padding:14px 16px}#zlab{min-width:56px}}
+
 </style>
 </head>
 <body>
 <div id="app" hidden>
-  <header><div class="header-left"><h1>BlocStash</h1><span id="meta"></span><select id="library" aria-label="Library"><option value="personal">Personal</option><option value="shared">Shared</option></select></div><div class="header-actions"><button class="link" id="drv" aria-label="Settings and household">Settings<i class="dot"></i></button><button class="link" id="selb">Select Photos</button><button class="link" id="refreshBtn" type="button" aria-label="Refresh library" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0112-2L20 12M4 12l2.4 5a7 7 0 0012-2"/></svg></button></div></header>
-  <div id="bar"><input id="q" type="search" placeholder="Search names and albums" aria-label="Search"><div id="crumb"></div></div>
+  <header><div class="header-left"><h1>BlocStash<span id="logoSquare" aria-hidden="true"></span><span id="versionBadge" aria-label="Version 4.1.2">v4.1.2</span></h1><span id="meta"></span><select id="library" aria-label="Library"><option value="personal">Personal</option><option value="shared">Shared</option></select></div><div class="header-actions"><button class="link" id="drv" aria-label="Settings and household">Settings<i class="dot"></i></button><button class="link" id="selb">Select Photos</button><button class="link" id="refreshBtn" type="button" aria-label="Refresh library" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0112-2L20 12M4 12l2.4 5a7 7 0 0012-2"/></svg></button></div></header>
+  <div id="bar"><div class="brow"><input id="q" type="search" placeholder="Search names and albums" aria-label="Search"><div id="zoomBar" hidden><button id="zout" type="button" aria-label="Zoom out to months and years">&minus;</button><span id="zlab" aria-live="polite">Grid</span><button id="zin" type="button" aria-label="Zoom in">+</button></div></div><div id="crumb"></div></div>
   <main id="main"></main>
   <div id="map"><div id="mapnote"></div></div>
   <nav id="tabs"></nav>
-  <div id="selbar" hidden><button class="link" id="sx">Done</button><b id="sn">0 selected</b><button class="link" id="sall">Select all</button><button class="link" id="sa">Album</button><button class="link" id="ss" hidden>Share</button><button class="link danger" id="sd">Delete</button></div>
+  <div id="selbar" hidden><button class="link ghost" id="sx">Done</button><b id="sn">0 selected</b><button class="link ghost" id="sall">Select all</button><span class="sgrp"><button class="link gold" id="sa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Album</span></button><button class="link ink" id="ss" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>Share</span></button><button class="link ink" id="su" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l-5 5M5 9l5-5"/><path d="M4 4l16 16"/><path d="M10 14h4a4 4 0 000-8h-1"/></svg><span>Unshare</span></button><button class="link danger" id="sd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg><span>Delete</span></button></span></div>
   <button id="fab" aria-label="Add photos"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
   <input type="file" id="file" accept="image/*,video/*" multiple hidden>
-  <section id="uploadPanel" role="status" aria-live="polite" hidden><div class="uphead"><span id="uploadTitle">Preparing your photos…</span><button id="uploadHide" type="button">Hide</button></div><div class="updetail" id="uploadDetail">BlocStash is working. Keep this page open while your files are saved.</div><div class="uptrack"><div class="upfill" id="uploadFill"></div></div><div class="upfoot" id="uploadFoot">Your selected files are being added to your library.</div></section>
+  <section id="uploadPanel" role="status" aria-live="polite" hidden><div class="uphead"><div class="upbrand"><span class="uporb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5"/><path d="M5 17v3h14v-3"/><path d="M3 12a9 9 0 0 1 16-6"/></svg></span><span id="uploadTitle">Preparing your photos…</span></div><button id="uploadHide" type="button">Hide</button></div><div class="updetail" id="uploadDetail">Preparing your photo library for backup.</div><div class="uptrack"><div class="upfill" id="uploadFill"></div></div><div class="upstats"><span id="uploadCount">0 completed</span><span id="uploadRemaining">0 remaining</span></div><div class="upfoot" id="uploadFoot">Your selected files are being added to your library.</div><div class="upwarning"><b>Keep BlocStash open during sync.</b> Minimising the app can continue to work, but closing the browser tab/window or force-closing the app stops the upload. Reopen BlocStash and select the same photos again to resume from the remaining files.</div></section>
 </div>
 <div id="selectionMarquee" aria-hidden="true"></div>
 <div id="lb"><div class="lbar"><button id="lc">Close</button><button id="lp" aria-label="Previous">‹</button><div class="m" id="lm"></div><button id="ln" aria-label="Next">›</button><button id="ls">Slideshow</button></div><div id="stage"></div><div class="lbar"><button id="lf">♡</button><button id="li">Info</button><button id="la">Album</button><button id="ld" style="color:#ff9b9b">Delete</button></div></div>
@@ -259,8 +329,22 @@ function vis(){const s=q.toLowerCase();return idx.items.filter(i=>(!album||i.alb
 // Desktop drag selection rectangle; modifier-click selection remains available.
 const marquee=document.getElementById("selectionMarquee");
 let dragSelect=null,suppressTileClick=false;
+// While selecting by dragging, the grid scrolls when the pointer is near the top or bottom edge (like iOS).
+// The closer to the edge, the faster it scrolls. The selection rectangle stays anchored to where the drag started.
+function edgeScroll(){
+  const d=dragSelect;if(!d){return}
+  const m=$("#main"),r=m.getBoundingClientRect(),zone=Math.min(110,r.height*.22),max=26;
+  let v=0;
+  if(d.moved&&d.lastY!=null){
+    if(d.lastY<r.top+zone)v=-Math.min(max,((r.top+zone-d.lastY)/zone)*max);
+    else if(d.lastY>r.bottom-zone)v=Math.min(max,((d.lastY-(r.bottom-zone))/zone)*max);
+  }
+  if(v){const before=m.scrollTop;m.scrollTop+=v;const moved=m.scrollTop-before;if(moved){d.y-=moved;updateMarquee(d.lastX,d.lastY)}}
+  requestAnimationFrame(edgeScroll);
+}
 function updateMarquee(x,y){
  const d=dragSelect;if(!d)return;
+ d.lastX=x;d.lastY=y;if(!d.loop){d.loop=true;requestAnimationFrame(edgeScroll)}
  const left=Math.min(d.x,x),top=Math.min(d.y,y),width=Math.abs(x-d.x),height=Math.abs(y-d.y);
  marquee.style.display="block";marquee.style.left=left+"px";marquee.style.top=top+"px";marquee.style.width=width+"px";marquee.style.height=height+"px";
  if(width+height<8)return;
@@ -270,18 +354,100 @@ function updateMarquee(x,y){
 }
 document.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||e.button!==0||!sel||!e.target.closest("#main .grid"))return;dragSelect={x:e.clientX,y:e.clientY,initial:[...sel],moved:false}});
 document.addEventListener("pointermove",e=>{if(!dragSelect)return;if(Math.abs(e.clientX-dragSelect.x)+Math.abs(e.clientY-dragSelect.y)>5){dragSelect.moved=true;suppressTileClick=true;updateMarquee(e.clientX,e.clientY)}});
-document.addEventListener("pointerup",()=>{if(!dragSelect)return;const moved=dragSelect.moved;dragSelect=null;marquee.style.display="none";if(moved){render();setTimeout(()=>{suppressTileClick=false},0)}else suppressTileClick=false});
+// Updates only what changed while selecting: tile ticks, the count and the buttons. No grid rebuild (that is what made taps slow).
+function syncSel(){
+  if(!sel)return;
+  document.querySelectorAll("#main .tile").forEach(t=>{const on=sel.has(t.dataset.id);t.classList.toggle("sel",on);let k=t.querySelector(".tick");if(!k){k=el("span","tick");t.append(k)}k.textContent=on?"✓":""});
+  $("#sn").textContent=sel.size+" selected";
+  $("#sall").textContent=view.length&&view.every(it=>sel.has(it.id))?"Select none":"Select all";
+  $("#ss").hidden=!(cfg&&cfg.mode==="household"&&cfg.scope==="personal");
+  $("#su").hidden=!(cfg&&cfg.mode==="household"&&cfg.scope==="shared"&&[...sel].every(id=>{const it=idx.items.find(i=>i.id===id);return !!it&&(it.ownerId===cfg.user.id||cfg.user.role==="admin")}));
+}
+document.addEventListener("pointerup",()=>{if(!dragSelect)return;const moved=dragSelect.moved;dragSelect=null;marquee.style.display="none";if(moved){syncSel();setTimeout(()=>{suppressTileClick=false},0)}else suppressTileClick=false});
+// Touch drag-select: press and hold a photo (about a third of a second), then drag across others.
+// A normal swipe is left alone so the grid still scrolls.
+let lpTimer=0,lpStart=null;
+document.addEventListener("pointerdown",e=>{
+  if(e.pointerType!=="touch"||!sel||!e.target.closest("#main .grid"))return;
+  lpStart={x:e.clientX,y:e.clientY};clearTimeout(lpTimer);
+  lpTimer=setTimeout(()=>{if(!lpStart)return;dragSelect={x:lpStart.x,y:lpStart.y,initial:[...sel],moved:false,touch:true};suppressTileClick=true;if(navigator.vibrate)navigator.vibrate(12);updateMarquee(lpStart.x,lpStart.y)},330);
+});
+document.addEventListener("pointermove",e=>{if(e.pointerType==="touch"&&!dragSelect&&lpStart&&Math.abs(e.clientX-lpStart.x)+Math.abs(e.clientY-lpStart.y)>10){clearTimeout(lpTimer);lpStart=null}},{passive:true});
+const endTouchPress=()=>{clearTimeout(lpTimer);lpStart=null};
+document.addEventListener("pointerup",endTouchPress,{passive:true});
+document.addEventListener("pointercancel",endTouchPress,{passive:true});
+document.addEventListener("touchmove",e=>{if(dragSelect&&dragSelect.touch)e.preventDefault()},{passive:false});
 
-function tile(it,list,i){const b=el("button","tile"+(sel&&sel.has(it.id)?" sel":""));b.setAttribute("aria-label",it.name);
+function tile(it,list,i){const b=el("button","tile"+(sel&&sel.has(it.id)?" sel":""));b.setAttribute("aria-label",it.name);b.dataset.id=it.id;
   if(it.th||it.kind==="image"){const im=el("img");im.alt="";im.loading="lazy";im.decoding="async";im._load=()=>U(it,1).then(u=>{im.src=u}).catch(()=>im.replaceWith(el("span","ph","▢")));io.observe(im);im.onerror=()=>im.replaceWith(el("span","ph","▢"));b.append(im)}else b.append(el("span","ph","▶"));
   if(it.kind==="video")b.append(el("span","vb","▶"));if(it.fav)b.append(el("span","hb","♥"));
   if(sel)b.append(el("span","tick",sel.has(it.id)?"✓":""));
   b.onclick=e=>{if(suppressTileClick){suppressTileClick=false;e.preventDefault();return}if(sel){
     if(e.shiftKey&&selectionAnchor){const anchor=list.findIndex(x=>x.id===selectionAnchor);if(anchor>=0){const lo=Math.min(anchor,i),hi=Math.max(anchor,i);for(let n=lo;n<=hi;n++)sel.add(list[n].id)}else sel.add(it.id)}
     else if(e.ctrlKey||e.metaKey||!e.shiftKey){if(sel.has(it.id))sel.delete(it.id);else sel.add(it.id);selectionAnchor=it.id}
-    render();return
+    syncSel();return
   }openLb(list,i)};return b}
-function grid(list){const m=$("#main");io.disconnect();m.textContent="";view=list;
+
+// ---- Zoom levels for Photos: 0 Grid, 1 Dense, 2 Months, 3 Years ----
+const ZOOM_NAMES=["Grid","Dense","Months","Years"];
+let zoomLevel=0,zoomFocus=null;   // zoomFocus: {y} or {y,m}, set by tapping a month or year card
+const monthKey=d=>`${d.getFullYear()}-${d.getMonth()}`;
+function updateZoomBar(){
+  const lab=$("#zlab");if(lab)lab.textContent=ZOOM_NAMES[zoomLevel];
+  const o=$("#zout"),i=$("#zin");if(o)o.disabled=zoomLevel>=3;if(i)i.disabled=zoomLevel<=0;
+}
+function zoomOut(){if(zoomLevel>=3)return;if(zoomLevel===1)zoomFocus=zoomFocus?{y:zoomFocus.y}:null;if(zoomLevel===2)zoomFocus=null;zoomLevel++;render()}
+function zoomIn(){if(zoomLevel<=0)return;zoomLevel--;if(zoomLevel===0)zoomFocus=null;render()}
+function zoomGrid(list){
+  const m=$("#main");io.disconnect();m.textContent="";
+  let items=list;
+  if(zoomFocus)items=items.filter(it=>{const d=new Date(when(it));return d.getFullYear()===zoomFocus.y&&(zoomFocus.m==null||d.getMonth()===zoomFocus.m)});
+  if(zoomFocus){const chip=el("button","chip",zoomFocus.m!=null?`${new Date(zoomFocus.y,zoomFocus.m,1).toLocaleDateString(undefined,{month:"long",year:"numeric"})}  ✕`:`${zoomFocus.y}  ✕`);chip.onclick=()=>{zoomFocus=null;render()};$("#crumb").append(chip)}
+  if(zoomLevel===1)return denseGrid(items);
+  return cardGrid(items,zoomLevel===2?"month":"year");
+}
+function denseGrid(items){
+  const m=$("#main");view=items;let key="",g;
+  if(!items.length){m.append(el("div","empty","No photos here."));return}
+  items.forEach((it,i)=>{const k=new Date(when(it)).toLocaleDateString(undefined,{month:"long",year:"numeric"});
+    if(k!==key){key=k;m.append(el("div","mh",k));g=el("div","grid dense");m.append(g)}g.append(tile(it,items,i))});
+}
+function cardGrid(items,kind){
+  const m=$("#main"),groups=new Map();
+  for(const it of items){const d=new Date(when(it)),k=kind==="year"?String(d.getFullYear()):monthKey(d);
+    if(!groups.has(k))groups.set(k,{cover:it,n:0,y:d.getFullYear(),m:d.getMonth()});groups.get(k).n++}
+  const wrap=el("div","zc-grid");
+  for(const g of groups.values()){
+    const b=el("button","zc "+kind),cv=el("div","cv"),img=el("img");img.alt="";img.decoding="async";
+    Promise.resolve(U(g.cover,1)).then(u=>{img.src=u}).catch(()=>{});
+    cv.append(img);
+    const label=kind==="year"?String(g.y):new Date(g.y,g.m,1).toLocaleDateString(undefined,{month:"long",year:"numeric"});
+    b.append(cv,el("b","",label),el("span","",`${g.n} ${g.n===1?"photo":"photos"}`));
+    b.setAttribute("aria-label",`${label}, ${g.n} photos`);
+    b.onclick=()=>{if(kind==="year"){zoomFocus={y:g.y};zoomLevel=2}else{zoomFocus={y:g.y,m:g.m};zoomLevel=1}render()};
+    wrap.append(b);
+  }
+  if(!groups.size)wrap.append(el("div","empty","No photos here."));
+  m.append(wrap);
+}
+$("#zin").onclick=zoomIn;$("#zout").onclick=zoomOut;
+// Pinch on the grid: fingers closing together zooms out, spreading apart zooms back in.
+const pinchPts=new Map();let pinchBase=0,pinched=false;
+const pinchDist=()=>{const v=[...pinchPts.values()];return Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y)};
+document.addEventListener("pointerdown",e=>{
+  if(e.pointerType!=="touch"||!e.target.closest("#main")||sel)return;
+  pinchPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinchPts.size===2){pinchBase=pinchDist();pinched=true;clearTimeout(lpTimer);lpStart=null;suppressTileClick=true}
+});
+document.addEventListener("pointermove",e=>{
+  if(!pinchPts.has(e.pointerId))return;
+  pinchPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinchPts.size===2&&pinchBase){const d=pinchDist();
+    if(d<pinchBase*.72){pinchBase=d;zoomOut()}else if(d>pinchBase*1.38){pinchBase=d;zoomIn()}}
+});
+const pinchEnd=e=>{if(!pinchPts.delete(e.pointerId))return;if(pinchPts.size<2)pinchBase=0;if(!pinchPts.size&&pinched){pinched=false;setTimeout(()=>{suppressTileClick=false},350)}};
+document.addEventListener("pointerup",pinchEnd);document.addEventListener("pointercancel",pinchEnd);
+function grid(list){if(tab==="photos"&&zoomLevel>0&&list.length)return zoomGrid(list);const m=$("#main");io.disconnect();m.textContent="";view=list;
   if(!list.length){const e=el("div","empty"),a=el("div","art");a.innerHTML=SCENE;e.append(a,el("b","",tab==="fav"?"No favorites yet":q||album?"Nothing found":"No moments yet"),tab==="fav"?"Tap the heart on a photo you love.":q||album?"Try a different search.":"Tap the camera to add your first photos.");m.append(e);return}
   let key="",g;list.forEach((it,i)=>{const k=new Date(when(it)).toLocaleDateString(undefined,{month:"long",year:"numeric"});
     if(k!==key){key=k;m.append(el("div","mh",k));g=el("div","grid");m.append(g)}g.append(tile(it,list,i))})}
@@ -308,8 +474,8 @@ function drawMap(focus){const box=$("#map");box.style.display="block";
 function render(){if(!cfg)return;
   $("#app").classList.toggle("onmap",tab==="map");
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-current",String(b.dataset.t===tab)));
-  $("#bar").hidden=tab!=="photos"&&tab!=="fav";$("#tabs").hidden=!!sel;$("#selbar").hidden=!sel;$("#fab").hidden=!!sel||tab==="map"||tab==="albums";
-  $("#selb").hidden=tab==="map"||tab==="albums";$("#ss").hidden=!(cfg&&cfg.mode==="household"&&cfg.scope==="personal");$("#selb").textContent=sel?"Done":"Select";if(sel){$("#sn").textContent=sel.size+" selected";$("#sall").textContent=view.length&&view.every(it=>sel.has(it.id))?"Select none":"Select all";}
+  $("#bar").hidden=tab!=="photos"&&tab!=="fav";$("#zoomBar").hidden=tab!=="photos";updateZoomBar();$("#tabs").hidden=!!sel;$("#selbar").hidden=!sel;$("#fab").hidden=!!sel||tab==="map"||tab==="albums";
+  $("#selb").hidden=tab==="map"||tab==="albums";$("#ss").hidden=!(cfg&&cfg.mode==="household"&&cfg.scope==="personal");$("#su").hidden=!(cfg&&cfg.mode==="household"&&cfg.scope==="shared"&&[...(sel||[])].every(id=>{const it=idx.items.find(i=>i.id===id);return !!it&&(it.ownerId===cfg.user.id||cfg.user.role==="admin")}));$("#selb").textContent=sel?"Done":"Select";if(sel){$("#sn").textContent=sel.size+" selected";$("#sall").textContent=view.length&&view.every(it=>sel.has(it.id))?"Select none":"Select all";}
   $("#meta").textContent=(cfg.mode==="household"?(cfg.scope==="shared"?"Shared · ":"Personal · "):"")+ (idx.items.length?`${idx.items.length} ${idx.items.length===1?"memory":"memories"} · ${fmt(idx.items.reduce((n,i)=>n+(i.size||0),0))}`:"Your happy place");
   const cr=$("#crumb");cr.textContent="";if(album){const c=el("button","chip","Album: "+album+"  ✕");c.onclick=()=>{album="";render()};cr.append(c)}
   if(tab==="map")drawMap();else{$("#map").style.display="none";tab==="albums"?albums():grid(vis())}}
@@ -357,6 +523,20 @@ async function shareCopies(its){
   sel=null;selectionAnchor=null;render();
   toast(n?`Shared ${n} item${n>1?"s":""} with the household`+(skip?` (${skip} already shared)`:""):"Already shared",5000);
 }
+$("#su").onclick=async()=>{
+  const its=idx.items.filter(i=>sel.has(i.id));if(!its.length)return;
+  if(!await ask(`Unshare ${its.length} item${its.length>1?"s":""}? They will disappear from the Shared library. Your personal copy stays, unless you have already removed it from Personal too.`))return;
+  try{await flushSave()}catch(e){toast("Couldn’t save your library first. Try again.",5000);return}
+  const all=its.map(i=>i.id);let done=0;
+  for(let i=0;i<all.length;i+=500){
+    let r;try{r=await fetch("/api/household/unshare",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:all.slice(i,i+500)})})}catch(e){toast("Couldn’t reach the server",5000);break}
+    if(!r.ok){toast((await r.text())||"Could not unshare",5000);break}
+    const d=await r.json();done+=d.unshared.length;
+  }
+  const gone=new Set(all);idx.items=idx.items.filter(i=>!gone.has(i.id));all.forEach(id=>synced.delete(id));
+  sel=null;selectionAnchor=null;render();
+  toast(done?`Unshared ${done} item${done>1?"s":""}`:"Nothing was unshared",5000);
+};
 $("#ss").onclick=async()=>{const its=idx.items.filter(i=>sel.has(i.id));if(!its.length)return;if(await ask(`Share ${its.length} item${its.length>1?"s":""} with the household? It also appears in the Shared library. Nothing is copied; deleting it from Personal keeps it in Shared, and deleting it from Shared keeps it in Personal.`))await shareCopies(its)};
 $("#sd").onclick=async()=>{const its=idx.items.filter(i=>sel.has(i.id));if(its.length&&await ask(`Move ${its.length} item${its.length>1?"s":""} to trash? You can restore them for 30 days.`)){sel=null;toast("Deleting…");await remove(its);toast("Deleted")}};
 async function remoteInfo(refresh){const r=await fetch("/api/household/remote"+(refresh?"?refresh=1":""),{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw new Error("remote status failed");return r.json()}
@@ -380,7 +560,7 @@ async function showRemote(){
 }
 $("#drv").onclick=async()=>{
   const hh=cfg.mode==="household",admin=hh&&cfg.user.role==="admin";
-  const ICON={user:"<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4 4-6 8-6s8 2 8 6'/>",clock:"<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",users:"<circle cx='9' cy='8' r='3.5'/><path d='M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5'/><circle cx='17.5' cy='9' r='2.5'/><path d='M17 14.6c2.7.3 4.5 2 4.5 4.9'/>",invite:"<circle cx='10' cy='8' r='4'/><path d='M3 21c0-4 3-6 7-6'/><path d='M19 8v6M16 11h6'/>",folder:"<path d='M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z'/>",globe:"<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18'/>",trash:"<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>",home:"<path d='M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z'/>"};
+  const ICON={help:"<circle cx='12' cy='12' r='9'/><path d='M9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5'/><path d='M12 17h.01'/>",reset:"<path d='M4 12a8 8 0 108-8'/><path d='M4 4v5h5'/>",user:"<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4 4-6 8-6s8 2 8 6'/>",clock:"<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",users:"<circle cx='9' cy='8' r='3.5'/><path d='M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5'/><circle cx='17.5' cy='9' r='2.5'/><path d='M17 14.6c2.7.3 4.5 2 4.5 4.9'/>",invite:"<circle cx='10' cy='8' r='4'/><path d='M3 21c0-4 3-6 7-6'/><path d='M19 8v6M16 11h6'/>",folder:"<path d='M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z'/>",globe:"<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18'/>",trash:"<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/><path d='M10 11v6M14 11v6'/>",home:"<path d='M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z'/>"};
   const srow=(key,title,sub,icon)=>{const b=el("button","srow"),i=el("span","si"),t=el("span","st");i.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[icon]}</svg>`;t.append(el("b","",title),el("small","",sub));b.append(i,t);b.insertAdjacentHTML("beforeend",'<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');b.onclick=()=>$("#card")._pick(key);return b};
   const sgroup=(label,rows)=>{const w=el("div"),l=el("div","slist");w.append(el("div","sgl",label));l.append(...rows);w.append(l);return w};
   const used=fmt(idx.items.reduce((n,i)=>n+(i.size||0),0)),prof=el("div","sprof"),info=el("div","sinfo"),stats=el("div","sstats");
@@ -394,13 +574,16 @@ $("#drv").onclick=async()=>{
     sgroup("Household",[srow("members","Members","See who has an account","users"),...(admin?[srow("invite","Invite member","Create a one-time QR code or link","invite"),srow("storage","Central storage folder","Where photos and videos are kept","folder"),srow("remote","Remote access","Use BlocStash away from home","globe")]:[])]),
     sgroup("Library",[srow("trash","Trash","Restore or permanently delete items","trash")])
   ]:[sgroup("This device",[srow("settings","Account & session","How long this device stays signed in","clock"),srow("folder","Choose a different folder","Switch where media is stored","folder"),srow("household","Return to household login","Use a household account instead","home")])];
+  groups.push(sgroup("Help",[srow("tour","Show the tour","Walk through the main buttons again","help"),srow("reset","Reset warnings","Show the upload reminder and other tips again","reset")]));
   const pending=modal("Settings",[prof,...groups],hh?[["Sign out","logout","danger"],["Close",null]]:[["Disconnect","logout","danger"],["Close",null]]);
   $("#card").classList.add("settings");
   const choice=await pending;
   if(choice==="settings"){
     const days=await ask("Persistent login duration · 30, 90 or 365 days. Passkeys require secure HTTPS, which is not yet configured for LAN phones.",{input:true,value:"30"});
     if(days!==null){const n=Number(days);if(![30,90,365].includes(n))toast("Choose 30, 90 or 365 days");else if(cfg.mode==="household"){const rr=await fetch("/api/auth/session",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({rememberDays:n})});toast(rr.ok?`Session updated to ${n} days`:"Could not update session")}else{localStorage.setItem("stash.rememberDays",String(n));toast(`Saved preference: ${n} days`)}}
-  }else if(choice==="folder")await chooseFolder();else if(choice==="storage")await chooseHouseholdStorage();
+  }else if(choice==="tour"){startTour(true)}
+  else if(choice==="reset"){resetWarnings()}
+  else if(choice==="folder")await chooseFolder();else if(choice==="storage")await chooseHouseholdStorage();
   else if(choice==="household"){LS.removeItem("stash.cfg");await authScreen()}
   else if(choice==="members"){
     try{const r=await fetch("/api/household/members",{credentials:"same-origin"});const d=await r.json();const body=d.members.map(m=>{const r=el("div","mrow"),n=el("div","mname",m.username);r.append(el("div","mav",String(m.username||"?").charAt(0)),n,el("span","role",m.role==="admin"?"Administrator":"Member"));return r});await modal("Household members",body.length?body:[el("p","","No members yet.")],[["Close",null]])}catch(e){toast("Could not load household members")}
@@ -430,11 +613,21 @@ $("#drv").onclick=async()=>{
 };
 // ---- upload (EXIF location/date, thumbnails, then PUT to the drive)
 async function exif(f){const o={};try{if(!window.exifr)return o;const g=await exifr.gps(f);if(g&&g.latitude!=null){o.lat=g.latitude;o.lng=g.longitude}const t=await exifr.parse(f,["DateTimeOriginal"]);if(t&&t.DateTimeOriginal)o.taken=+new Date(t.DateTimeOriginal)}catch(e){}return o}
+// Seeks to a time and waits until the frame is ready (with a timeout so a bad file can't hang the upload).
+function seekTo(v,t){return new Promise((res,rej)=>{const timer=setTimeout(res,2500);v.onseeked=()=>{clearTimeout(timer);res()};v.onerror=()=>{clearTimeout(timer);rej(new Error("Video seek failed"))};v.currentTime=t})}
+function frameLuma(v){const c=document.createElement("canvas");c.width=c.height=24;const x=c.getContext("2d",{willReadFrequently:true});if(!x)return 0;try{x.drawImage(v,0,0,24,24);const d=x.getImageData(0,0,24,24).data;let s=0;for(let i=0;i<d.length;i+=4)s+=.299*d[i]+.587*d[i+1]+.114*d[i+2];return s/(d.length/4)}catch(e){return 0}}
+// Timelapses and many phone videos open on a black or fading first frame. Try several points and keep the first bright one.
+async function pickVideoFrame(v){
+  const d=Number.isFinite(v.duration)&&v.duration>0?v.duration:4;
+  const fractions=[.1,.3,.5,.7,.9];let best={t:0,l:-1},last=-1;
+  for(const f of fractions){const t=Math.max(0,d*f);await seekTo(v,t);last=t;const l=frameLuma(v);if(l>best.l)best={t,l};if(l>=28)return}
+  if(last!==best.t)await seekTo(v,best.t);
+}
 async function thumb(f,video){let src,w,h,url,bitmap;
   try{
     if(video){url=URL.createObjectURL(f);const v=el("video");v.muted=true;v.playsInline=true;v.preload="metadata";v.src=url;
       await new Promise((a,b)=>{const timer=setTimeout(()=>b(new Error("Video thumbnail timed out")),8000);v.onloadedmetadata=()=>{clearTimeout(timer);a()};v.onerror=()=>{clearTimeout(timer);b(new Error("Video decode failed"))}});
-      v.currentTime=Math.min(1,(v.duration||2)/2);await new Promise((a,b)=>{const timer=setTimeout(()=>a(),2500);v.onseeked=()=>{clearTimeout(timer);a()};v.onerror=()=>{clearTimeout(timer);b(new Error("Video seek failed"))}});src=v;w=v.videoWidth;h=v.videoHeight;
+      await pickVideoFrame(v);src=v;w=v.videoWidth;h=v.videoHeight;
     }else{bitmap=await createImageBitmap(f,{imageOrientation:"from-image"});src=bitmap;w=src.width;h=src.height}
     if(!w||!h)throw new Error("Unsupported media dimensions");
     const side=Math.min(w,h),c=document.createElement("canvas");c.width=c.height=480;const ctx=c.getContext("2d");if(!ctx)throw new Error("Canvas unavailable");ctx.drawImage(src,(w-side)/2,(h-side)/2,side,side,0,0,480,480);
@@ -442,29 +635,37 @@ async function thumb(f,video){let src,w,h,url,bitmap;
   }finally{if(bitmap)bitmap.close();if(url)URL.revokeObjectURL(url)}
 }
 let uploadHidden=false;
+const syncQueueKey=()=>`blocstash.sync.${cfg?.user?.id||"local"}.${cfg?.scope||"personal"}`;
+let savedSyncQueue=null;
+async function readSyncQueue(){try{savedSyncQueue=await kv("get",syncQueueKey())||null}catch(e){savedSyncQueue=null}return savedSyncQueue}
+async function writeSyncQueue(q){savedSyncQueue=q;try{await kv("put",syncQueueKey(),q)}catch(e){console.warn("Could not persist sync queue",e)}}
+const fileKey=f=>`${f.name.trim().toLowerCase()}|${f.size}|${f.lastModified||0}`;
 function updateUploadProgress(state){
-  const done=state.saved+state.failed+state.skipped,percent=state.finished?100:(state.totalBytes?Math.min(95,Math.round(state.sentBytes/state.totalBytes*95)):0);
+  const done=state.saved+state.skipped,percent=state.total?Math.min(100,Math.round(done/state.total*100)):0;
   const mb=n=>(n/1048576).toFixed(1)+" MB";
-  $("#uploadTitle").textContent=state.finished?(state.failed?"Upload finished with errors":"Upload complete"):`Uploading ${state.total} ${state.total===1?"item":"items"}`;
-  $("#uploadDetail").textContent=state.finished?`${state.saved} saved${state.skipped?` · ${state.skipped} duplicates skipped`:""}${state.failed?` · ${state.failed} failed`:""}`:`${done} of ${state.total} files completed · ${mb(Math.min(state.sentBytes,state.totalBytes))} / ${mb(state.totalBytes)} sent`;
+  $("#uploadTitle").textContent=state.finished?(state.failed?"Sync finished with errors":"Library backup complete"):state.preparing?"Preparing your library…":"Backing up your photos";
+  $("#uploadDetail").textContent=state.finished?`${state.saved} saved${state.skipped?` · ${state.skipped} already present` : ""}${state.failed?` · ${state.failed} need retry`:""}`:`${state.active||"Adding files to the upload queue"} · ${mb(Math.min(state.sentBytes,state.totalBytes))} / ${mb(state.totalBytes)}`;
   $("#uploadFill").style.width=percent+"%";
-  $("#uploadFoot").textContent=state.finished?"Your library has been updated.":`${state.active||"Preparing files…"} · Keep BlocStash open while uploads finish.`;
+  $("#uploadCount").textContent=`${done.toLocaleString()} of ${state.total.toLocaleString()} completed`;
+  $("#uploadRemaining").textContent=`${Math.max(0,state.total-done).toLocaleString()} remaining`;
+  $("#uploadFoot").textContent=state.finished?"Your library has been updated.":`Oldest first · ${state.active||"Waiting for next file"}`;
   $("#uploadPanel").hidden=uploadHidden;
-  state.finished?Awake.off():Awake.on();
+  state.finished||state.paused?Awake.off():Awake.on();
 }
-$("#uploadHide").onclick=()=>{uploadHidden=true;$("#uploadPanel").hidden=true;toast("Uploads continue. Tap Add to view progress.",3500)};
+$("#uploadHide").onclick=()=>{uploadHidden=true;$("#uploadPanel").hidden=true;toast("Sync continues while BlocStash remains open.",3500)};
 $("#fab").onclick=()=>{
   if(uploadState&&!uploadState.finished&&uploadHidden){uploadHidden=false;$("#uploadPanel").hidden=false;return}
   const open=()=>{Awake.prime();$("#file").click()};
   if(LS.getItem("stash.skipUploadTip")==="1"){open();return}
   const chk=document.createElement("input");chk.type="checkbox";const lab=el("label","tip-check");lab.append(chk,document.createTextNode(" Don't show this again"));
-  modal("Before you upload",[
-    el("p","","For the smoothest uploads, choose up to 500 files at a time. Very large selections can be slow and may run out of memory on a phone."),
-    el("p","","Have more? Upload in batches. Files already in your library are flagged as duplicates, so selecting them again is safe."),el("p","","When you've picked your photos, tap the tick button once and wait for the upload to start. When choosing photos, open Format settings and select Current."),
-    el("p","","BlocStash asks your phone to keep the screen awake while uploading. Uploads pause if you switch to another app or lock the phone."),
-    lab],
-    [["Cancel",null],["Choose files","go","",()=>{if(chk.checked)LS.setItem("stash.skipUploadTip","1");open()}]]);
+  modal("Back up your photos",[
+    el("p","","Choose the photos and videos you want BlocStash to back up. For a large library, select as much media as your device can comfortably provide in one picker session. BlocStash sorts the selection by capture date and uploads oldest first."),
+    el("p","","The animated progress panel shows completed and remaining files. Hide it to keep browsing; the upload queue continues while BlocStash remains open. Minimising may also continue while your browser and operating system allow it."),
+    el("p","","Your queue is saved as files complete. If you close the browser or force-quit the app, active uploads stop. Reopen BlocStash, select the same photos/videos again, and completed files will be recognised so the remaining items can continue."),
+    el("p","","This is a selected-file backup: the browser cannot automatically discover photos you have not selected. On iPhone/iPad, choose Photos picker Options → Format → Current for large selections."),lab],
+    [["Cancel",null],["Choose photos","go","",()=>{if(chk.checked)LS.setItem("stash.skipUploadTip","1");open()}]]);
 };
+
 // ---- Keep the screen awake while uploads run ----
 // The Screen Wake Lock API only works on HTTPS (or localhost). On a plain-HTTP home-network address it does not exist,
 // so a tiny muted looping video is played instead (the technique used by NoSleep.js; works on iOS and Android).
@@ -488,52 +689,108 @@ const Awake=(()=>{
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")Awake.resume()});
 let uploadState=null;
 function findDuplicateByFilename(file){
-  // Same filename AND same size (older items without a stored size fall back to filename only).
   const key=file.name.trim().toLowerCase();
   return idx.items.find(item=>typeof item.name==="string"&&item.name.trim().toLowerCase()===key&&(typeof item.size!=="number"||item.size===file.size))||null;
 }
+async function persistUploadedItem(item){
+  idx.items.push(item);
+  await flushSave();
+}
+// A browser file picker does not grant a PWA a permanent handle to the phone's Photos library.
+// Persist the manifest and completed keys; on a later visit the user reselects the same photos,
+// and the app resumes with only the unfinished entries.
 $("#file").addEventListener("change",async e=>{
-  const picker=e.currentTarget,fs=Array.from(picker.files||[]);picker.value="";if(!fs.length)return;
-  const totalBytes=fs.reduce((n,f)=>n+f.size,0);let next=0;
-  const wasIdle=!uploadState||uploadState.finished;
-  uploadHidden=false;uploadState={total:fs.length,totalBytes,sentBytes:0,saved:0,failed:0,skipped:0,active:"Checking filenames…",finished:false};updateUploadProgress(uploadState);
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  // Refresh the index BEFORE comparing, so photos deleted on another device/tab are not treated as duplicates.
-  // Skipped while an earlier upload is still running (its new items are not saved yet).
-  if(wasIdle){try{uploadState.active="Refreshing your library…";updateUploadProgress(uploadState);await saveChain.catch(()=>{});await D.load();render()}catch(e){toast("Could not refresh library index for duplicate check",4000)}}
-  const duplicates=[],seenSelected=new Map();
-  // Yield to the event loop every 10 files so the browser can paint the progress bar.
-  for(let i=0;i<fs.length;i++){
-    const file=fs[i],key=file.name.trim().toLowerCase()+"|"+file.size;
-    uploadState.active=`Checking filename ${i+1} of ${fs.length}: ${file.name}`;updateUploadProgress(uploadState);
-    const prior=seenSelected.get(key)||findDuplicateByFilename(file);
-    if(prior)duplicates.push({file,match:prior});else seenSelected.set(key,file);
-    if((i+1)%10===0)await Promise.resolve();
+  const picker=e.currentTarget,selected=Array.from(picker.files||[]);picker.value="";if(!selected.length)return;
+  const wasIdle=!uploadState||uploadState.finished||uploadState.paused;
+  uploadHidden=false;
+  if(wasIdle){
+    uploadState={total:selected.length,totalBytes:selected.reduce((n,f)=>n+f.size,0),sentBytes:0,saved:0,failed:0,skipped:0,active:"Refreshing your library…",finished:false,preparing:true};
+    updateUploadProgress(uploadState);
+    try{await saveChain.catch(()=>{});await D.load();render()}catch(err){toast("Could not refresh the library before syncing",4500)}
   }
-  // Yield after the loop so the "all checked" status is painted.
-  await Promise.resolve();
-  let duplicateMode="keep";
-  if(duplicates.length){const body=[el("p","",`${duplicates.length} selected ${duplicates.length===1?"file is":"files are"} already in your library.`),el("p","",duplicates.slice(0,5).map(d=>d.file.name).join(", ")+(duplicates.length>5?` and ${duplicates.length-5} more`:"")),el("p","","Choose whether to skip these files or upload another copy. This choice applies to all duplicates in this batch.")];const choice=await modal("Duplicates found",body,[["Cancel upload","cancel"],["Skip duplicates","skip"],["Keep both","keep"]]);if(choice==="cancel"||choice===null){uploadState.finished=true;uploadState.active="Upload cancelled";updateUploadProgress(uploadState);return}duplicateMode=choice}
-  const skipSet=new Set(duplicateMode==="skip"?duplicates.map(d=>d.file):[]);uploadState.skipped=skipSet.size;
-  const queue=fs.filter(f=>!skipSet.has(f));if(!queue.length){uploadState.finished=true;uploadState.active="";updateUploadProgress(uploadState);toast(`${skipSet.size} duplicate${skipSet.size===1?"":"s"} skipped`);return}
-  // Three concurrent workers keep mobile memory and network use bounded.
-  const worker=async()=>{while(true){const i=next++;if(i>=queue.length)return;const f=queue[i];let originalName=null,thumbName=null,accounted=0;
+  await readSyncQueue();
+  const selectedByKey=new Map(selected.map(f=>[fileKey(f),f]));
+  const selectedByNameSize=new Map(selected.map(f=>[`${f.name.trim().toLowerCase()}|${f.size}`,f]));
+  const selectedFor=entry=>selectedByKey.get(entry.key)||selectedByNameSize.get(`${String(entry.name).trim().toLowerCase()}|${entry.size}`);
+  let manifest=savedSyncQueue;
+  // A new selection starts a fresh queue. A matching saved manifest resumes the prior queue.
+  const canResume=manifest&&manifest.userId===(cfg?.user?.id||"local")&&manifest.scope===(cfg?.scope||"personal")&&(manifest.files?.some(x=>x.status!=="done")||manifest.files?.some(x=>selectedByKey.has(x.key)));
+  if(!canResume){
+    manifest={version:1,userId:cfg?.user?.id||"local",scope:cfg?.scope||"personal",created:Date.now(),files:selected.map(f=>({key:fileKey(f),name:f.name,size:f.size,lastModified:f.lastModified||0,status:"pending"}))};
+  }else{
+    const known=new Set(manifest.files.map(x=>x.key));
+    for(const f of selected)if(!known.has(fileKey(f)))manifest.files.push({key:fileKey(f),name:f.name,size:f.size,lastModified:f.lastModified||0,status:"pending"});
+  }
+  await writeSyncQueue(manifest);
+  const completed=new Set(manifest.files.filter(x=>x.status==="done").map(x=>x.key));
+  const priorSkipped=manifest.files.filter(x=>x.status==="done"&&x.skipped).length;
+  const available=manifest.files.map(x=>({entry:x,file:selectedFor(x)})).filter(x=>x.file&&x.entry.status!=="done");
+  const missing=manifest.files.filter(x=>x.status!=="done"&&!selectedFor(x)).length;
+  if(!available.length){
+    const done=manifest.files.filter(x=>x.status==="done").length;
+    uploadState={total:manifest.files.length,totalBytes:manifest.files.reduce((n,x)=>n+x.size,0),sentBytes:0,saved:done-priorSkipped,failed:0,skipped:priorSkipped,active:missing?`${missing} remaining — reselect these files to resume`:"",finished:!missing,preparing:false,paused:!!missing};
+    updateUploadProgress(uploadState);
+    if(missing)toast(`${missing.toLocaleString()} unfinished files: select the same photos again to resume.`,5500);
+    return;
+  }
+  // Read capture dates before upload, then sort oldest to newest. File lastModified is the fallback.
+  uploadState={total:manifest.files.length,totalBytes:manifest.files.reduce((n,x)=>n+x.size,0),sentBytes:0,saved:completed.size-priorSkipped,failed:0,skipped:priorSkipped,active:"Reading photo dates…",finished:false,preparing:true};
+  updateUploadProgress(uploadState);
+  const prepared=[];
+  for(let i=0;i<available.length;i++){
+    const {entry,file}=available[i];
+    const ex=(file.type||"").startsWith("image/")?await exif(file):{};
+    prepared.push({entry,file,ex,taken:ex.taken||file.lastModified||0});
+    if(i%8===7){uploadState.active=`Reading dates · ${i+1} of ${available.length}`;updateUploadProgress(uploadState);await new Promise(r=>setTimeout(r,0))}
+  }
+  prepared.sort((a,b)=>a.taken-b.taken||a.file.name.localeCompare(b.file.name));
+  // Detect existing filename+size matches. Preserve the existing user choice: skip or keep both.
+  // An entry marked started is treated as a recovery candidate if its index save completed
+  // just before the previous page closed.
+  const indexed=new Set(idx.items.map(i=>`${String(i.name||"").trim().toLowerCase()}|${i.size??""}`));
+  const queue=[],duplicates=[];
+  for(const item of prepared){
+    const k=`${item.file.name.trim().toLowerCase()}|${item.file.size}`;
+    if(indexed.has(k)&&item.entry.started&&!item.entry.forceCopy){item.entry.status="done";uploadState.skipped++;continue}
+    if(indexed.has(k)&&!item.entry.forceCopy)duplicates.push(item);
+    else queue.push(item);
+  }
+  if(duplicates.length){
+    const body=[el("p","",`${duplicates.length} selected ${duplicates.length===1?"file is":"files are"} already in your library.`),el("p","","Choose whether to skip these files or upload another copy. This choice applies to all detected duplicates.")];
+    const choice=await modal("Duplicates found",body,[["Cancel sync","cancel"],["Skip duplicates","skip"],["Keep both","keep"]]);
+    if(choice==="cancel"||choice===null){uploadState.active="Sync paused — choose photos again to resume";uploadState.paused=true;updateUploadProgress(uploadState);return}
+    if(choice==="skip"){for(const item of duplicates){item.entry.status="done";item.entry.skipped=true}uploadState.skipped+=duplicates.length}
+    else for(const item of duplicates){item.entry.forceCopy=true;queue.push(item)}
+  }
+  await writeSyncQueue(manifest);
+  uploadState.preparing=false;uploadState.active="Starting oldest-first upload…";updateUploadProgress(uploadState);
+  let next=0;
+  const worker=async()=>{while(true){const i=next++;if(i>=queue.length)return;const {entry,f,ex,taken}=(()=>{const x=queue[i];return {entry:x.entry,f:x.file,ex:x.ex,taken:x.taken}})();let originalName=null,thumbName=null,accounted=0;
     const kind=(f.type||"").startsWith("video")?"video":"image",id=(crypto.randomUUID?crypto.randomUUID().replace(/-/g,""):Date.now().toString(36)+Math.random().toString(36).slice(2,10)).toLowerCase(),ext=((f.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,5))||"bin";
-    uploadState.active=f.name;updateUploadProgress(uploadState);
+    uploadState.active=f.name;entry.started=true;await writeSyncQueue(manifest);updateUploadProgress(uploadState);
     try{
-      const ex=kind==="image"?await exif(f):{};originalName=`o_${id}.${ext}`;thumbName=`t_${id}.jpg`;
-      const taken=ex.taken||f.lastModified;
+      originalName=`o_${id}.${ext}`;thumbName=`t_${id}.jpg`;
       await D.put(originalName,f,f.type||"application/octet-stream",loaded=>{const delta=Math.max(0,loaded-accounted);accounted=loaded;uploadState.sentBytes+=delta;updateUploadProgress(uploadState)},{original:f.name,taken});
       const tb=await thumb(f,kind==="video").catch(()=>null);if(tb)await D.put(thumbName,tb,"image/jpeg",null,{original:`.${thumbName}`,taken});
-      idx.items.push({id,name:f.name,kind,ext,size:f.size,taken,lat:ex.lat,lng:ex.lng,th:!!tb,album,added:Date.now()});uploadState.saved++;
-    }catch(err){uploadState.failed++;if(originalName)await D.del(originalName).catch(()=>{});if(thumbName)await D.del(thumbName).catch(()=>{});if(accounted<f.size){uploadState.sentBytes+=f.size-accounted;accounted=f.size}}
+      const item={id,name:f.name,kind,ext,size:f.size,taken,lat:ex.lat,lng:ex.lng,th:!!tb,album,added:Date.now()};
+      await persistUploadedItem(item);
+      entry.status="done";entry.completedAt=Date.now();await writeSyncQueue(manifest);uploadState.saved++;
+    }catch(err){
+      uploadState.failed++;entry.status="pending";entry.error=String(err?.message||err).slice(0,180);
+      if(originalName)await D.del(originalName).catch(()=>{});if(thumbName)await D.del(thumbName).catch(()=>{});
+      if(accounted<f.size){uploadState.sentBytes+=f.size-accounted;accounted=f.size}
+      await writeSyncQueue(manifest);
+    }
     updateUploadProgress(uploadState);
   }};
+  // Three bounded workers preserve the existing throughput and minimise memory pressure.
   await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
-  try{await flushSave()}catch(err){uploadState.finished=true;uploadState.active="Library index save failed";updateUploadProgress(uploadState);toast("Media uploaded, but the library index could not be saved. Keep this page open and retry.",7000);render();return}
-  uploadState.finished=true;uploadState.active="";updateUploadProgress(uploadState);render();
-  toast(`${uploadState.saved} saved${uploadState.skipped?` · ${uploadState.skipped} duplicates skipped`:""}${uploadState.failed?` · ${uploadState.failed} failed`:""}`,4500);
-  setTimeout(()=>{if(uploadState?.finished){$("#uploadPanel").hidden=true;uploadState=null;uploadHidden=false}},6500);
+  const pending=manifest.files.filter(x=>x.status!=="done").length;
+  uploadState.total=manifest.files.length;uploadState.totalBytes=manifest.files.reduce((n,x)=>n+x.size,0);uploadState.finished=pending===0;uploadState.active=pending?`${pending.toLocaleString()} files still need attention`:"";
+  await writeSyncQueue(manifest);updateUploadProgress(uploadState);render();
+  if(pending)toast(`${uploadState.saved} saved · ${pending} still pending. Re-select the same photos to retry.`,6000);
+  else toast(`${uploadState.saved} saved · ${uploadState.skipped} already present · backup complete`,4500);
+  if(uploadState.finished)setTimeout(()=>{if(uploadState?.finished){$("#uploadPanel").hidden=true;uploadState=null;uploadHidden=false}},6500);
 });
 
 async function chooseHouseholdStorage(){
@@ -590,7 +847,8 @@ async function boot(){
     }
   }
   $("#conn").hidden=!!cfg;$("#app").hidden=!cfg;if(!cfg)return;
-  try{await load()}catch(e){toast(cfg.mode==="folder"?"Can’t read this folder. Check that it still exists and is accessible.":"Can’t reach your drive")}render()
+  try{await load()}catch(e){toast(cfg.mode==="folder"?"Can’t read this folder. Check that it still exists and is accessible.":"Can’t reach your drive")}render();maybeStartTour();
+  readSyncQueue().then(q=>{if(q?.files?.some(x=>x.status!=="done")){const done=q.files.filter(x=>x.status==="done").length,skipped=q.files.filter(x=>x.status==="done"&&x.skipped).length,pending=q.files.length-done;uploadState={total:q.files.length,totalBytes:q.files.reduce((n,x)=>n+x.size,0),sentBytes:0,saved:done-skipped,failed:0,skipped,active:`${pending.toLocaleString()} files waiting — select the same photos to resume`,finished:false,preparing:false,paused:true};uploadHidden=false;updateUploadProgress(uploadState)}}).catch(()=>{});
 }
 $("#fn").hidden=true;
 document.addEventListener("visibilitychange",()=>{if(document.hidden){if(cfg)flushSave().catch(()=>{})}else if(cfg&&!sel)load().then(render).catch(()=>{})});
@@ -601,6 +859,64 @@ async function pair(){const m=/[#&]t=([^&]+)/.exec(location.hash);if(!m)return;h
   try{cfg={mode:"server",url:location.origin,token:decodeURIComponent(m[1])};const r=await fetch(api("ping"),{headers:H()});if(r.ok)LS.setItem("stash.cfg",JSON.stringify(cfg));else cfg=old}catch(e){cfg=old}}
 if(!cfg)fetch("/api/ping").then(r=>{if(r.status===401&&!$("#u").value)$("#u").value=location.origin}).catch(()=>{});
 pair().then(boot);
+// ---- Warnings reset and the first-time tour ----
+function resetWarnings(){
+  const keys=[];for(let i=0;i<LS.length;i++){const k=LS.key(i);if(k&&k.startsWith("stash.skip"))keys.push(k)}
+  keys.forEach(k=>LS.removeItem(k));
+  toast(keys.length?"Warnings reset. They will show again.":"No warnings were hidden",4000);
+}
+const TOUR=[
+  {sel:"#drv",title:"Settings",text:"Your account, household members, invitations, storage and trash are here."},
+  {sel:"#selb",title:"Select",text:"Tap Select, then tap photos or press and hold one and drag across others. Then choose Album, Share or Delete."},
+  {sel:"#library",title:"Libraries",text:"Switch between your Personal library and the Shared library for the whole household."},
+  {sel:"#q",title:"Search",text:"Find photos by name or album."},
+  {sel:"#tabs",title:"Sections",text:"Photos, Map, Albums and Favourites."},
+  {sel:"#refreshBtn",title:"Refresh",text:"Pull in changes made on other devices."},
+  {sel:"#fab",title:"Photo Backup & Sync",text:"Choose the photos and videos you want to back up. BlocStash sorts your selection oldest first and shows animated progress with completed and remaining counts. Hide the panel to keep browsing; uploads continue while BlocStash stays open, and minimising may also work. Closing the tab/window or force-quitting stops active uploads. Reopen BlocStash and select the same files again to resume; completed files are recognised. You must select media yourself — the browser cannot automatically discover unselected photos."},
+  {sel:"#main .tile",title:"Open a photo",text:"Tap a photo to view it. Swipe through the rest from there."}
+];
+let tourSteps=[],tourI=0;
+const tourTarget=sel=>{const e=document.querySelector(sel);if(!e)return null;const r=e.getBoundingClientRect();return r.width&&r.height?e:null};
+function tourBuild(){
+  if($("#tour"))return;
+  const t=el("div");t.id="tour";t.hidden=true;t.setAttribute("role","dialog");t.setAttribute("aria-modal","true");t.setAttribute("aria-label","BlocStash tour");
+  t.innerHTML='<div class="t-hole"></div><div class="t-card"><div class="t-step"></div><h3></h3><p></p><div class="t-foot"><button class="t-skip" type="button">Skip tour</button><span class="t-dots"></span><span class="t-nav"><button class="t-back" type="button">Back</button><button class="t-next" type="button">Next</button></span></div></div>';
+  document.body.append(t);
+  t.querySelector(".t-skip").onclick=endTour;
+  t.querySelector(".t-back").onclick=()=>{if(tourI>0){tourI--;showTourStep()}};
+  t.querySelector(".t-next").onclick=()=>{tourI++;if(tourI>=tourSteps.length)endTour();else showTourStep()};
+  window.addEventListener("resize",()=>{if(!$("#tour").hidden)showTourStep()});
+  document.addEventListener("keydown",e=>{if($("#tour").hidden)return;if(e.key==="Escape")endTour();if(e.key==="ArrowRight")$("#tour .t-next").click();if(e.key==="ArrowLeft")$("#tour .t-back").click()});
+}
+function startTour(force){
+  if(!force&&(LS.getItem("stash.tourDone")==="1"||$("#dlg").classList.contains("open")))return;
+  tourBuild();
+  tourSteps=TOUR.filter(s=>tourTarget(s.sel));
+  if(!tourSteps.length)return;
+  tourI=0;$("#tour").hidden=false;showTourStep();
+}
+function endTour(){const t=$("#tour");if(t)t.hidden=true;LS.setItem("stash.tourDone","1")}
+function showTourStep(){
+  const s=tourSteps[tourI];if(!s){endTour();return}
+  const t=$("#tour"),target=tourTarget(s.sel);
+  if(!target){tourSteps.splice(tourI,1);if(!tourSteps.length){endTour();return}tourI=Math.min(tourI,tourSteps.length-1);return showTourStep()}
+  if(target.closest("#main"))target.scrollIntoView({block:"nearest"});
+  const r=target.getBoundingClientRect(),pad=8,hole=t.querySelector(".t-hole");
+  hole.style.left=(r.left-pad)+"px";hole.style.top=(r.top-pad)+"px";hole.style.width=(r.width+pad*2)+"px";hole.style.height=(r.height+pad*2)+"px";
+  t.querySelector(".t-step").textContent=`Step ${tourI+1} of ${tourSteps.length}`;
+  t.querySelector("h3").textContent=s.title;t.querySelector("p").textContent=s.text;
+  t.querySelector(".t-back").disabled=tourI===0;
+  t.querySelector(".t-next").textContent=tourI===tourSteps.length-1?"Done":"Next";
+  const dots=t.querySelector(".t-dots");dots.textContent="";for(let i=0;i<tourSteps.length;i++)dots.append(el("i",i===tourI?"on":""));
+  const card=t.querySelector(".t-card"),cw=Math.min(340,window.innerWidth-32),ch=card.offsetHeight||190;
+  card.style.width=cw+"px";
+  const below=r.bottom+pad+14,above=r.top-pad-14-ch;
+  const top=(below+ch<window.innerHeight-12||above<12)?Math.min(below,window.innerHeight-ch-12):above;
+  card.style.top=Math.max(12,top)+"px";
+  card.style.left=Math.min(Math.max(12,r.left+r.width/2-cw/2),window.innerWidth-cw-12)+"px";
+}
+function maybeStartTour(){setTimeout(()=>startTour(false),700)}
+
 </script>
 </body>
 </html>
