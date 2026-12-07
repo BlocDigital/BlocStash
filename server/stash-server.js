@@ -228,7 +228,7 @@ async function householdApi(req,res,url) {
     if (!['personal','shared'].includes(lib)) return send(res,400,'invalid library');
     // Share personal items: the shared library shows the SAME item and files. Nothing is copied.
     if (p === '/api/household/share' && method === 'POST') {
-      const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
+      const body=JSON.parse((await readBody(req,1024*1024)).toString('utf8'));
       const ids=[...new Set(Array.isArray(body&&body.ids)?body.ids.filter(x=>typeof x==='string'&&/^[a-z0-9]{8,64}$/i.test(x)):[])];
       if(!ids.length) return send(res,400,'choose at least one item to share');
       const mine=(household.personal[user.id]||{items:[]}).items;
