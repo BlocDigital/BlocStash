@@ -348,9 +348,12 @@ $("#sa").onclick=async()=>{const its=idx.items.filter(i=>sel.has(i.id));if(its.l
 // Share: adds a copy to the Shared library. The personal item stays where it is.
 async function shareCopies(its){
   try{await flushSave()}catch(e){toast("Couldn’t save your library first. Try again.",5000);return}
-  let r;try{r=await fetch("/api/household/share",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:its.map(i=>i.id)})})}catch(e){toast("Couldn’t reach the server",5000);return}
-  if(!r.ok){toast((await r.text())||"Could not share",5000);return}
-  const d=await r.json(),n=d.shared.length,skip=d.alreadyShared||0;
+  const allIds=its.map(i=>i.id);let n=0,skip=0;
+  for(let i=0;i<allIds.length;i+=500){
+    let r;try{r=await fetch("/api/household/share",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:allIds.slice(i,i+500)})})}catch(e){toast("Couldn’t reach the server",5000);return}
+    if(!r.ok){toast((await r.text())||"Could not share",5000);return}
+    const d=await r.json();n+=d.shared.length;skip+=d.alreadyShared||0;
+  }
   sel=null;selectionAnchor=null;render();
   toast(n?`Shared ${n} item${n>1?"s":""} with the household`+(skip?` (${skip} already shared)`:""):"Already shared",5000);
 }
