@@ -2,6 +2,27 @@
 
 BlocStash is a local-first household photo and video library. One computer — a Windows PC, or a Chromebook/Linux machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
 
+## v4.1.5 device media import update
+
+- Added a device media import review dialog with All, New and Already imported filters.
+- Selected media is checked against every household member's Personal library and the Shared library before upload.
+- New files are preselected; files with matching filenames are left unchecked. You can review the list, choose more media, and import only your selection.
+- The comparison sends selected filenames to the server and returns match flags only; it does not expose other members' filenames. Matching is case-insensitive filename-only, not a content comparison.
+- The browser still requires you to select media in the device Photos/file picker; it cannot scan unselected items.
+- Updated the app version indicator and service-worker cache to v4.1.5 / v38.
+
+## v4.1.4 account recovery update
+
+- Stronger scrypt password hashing for new accounts, with automatic upgrade of existing password hashes after successful sign-in.
+- Stricter server-side ownership checks for personal and shared media, including upload, library-index and delete operations.
+- Cross-origin requests blocked by default, with same-origin checks on state-changing API requests.
+- HTTPS session cookies marked `Secure`; API responses and private media use no-store caching.
+- Improved session cookie parsing, a single-use invitation redemption reservation, and a one-time administrator setup lock.
+- Added password changes, personal recovery keys for every member, and an administrator master recovery key that can reset any household account.
+- Recovery keys are shown once when generated; generating replacements invalidates the previous keys.
+- Updated the app version indicator and service worker cache to v4.1.4 / v37.
+
+
 ## Quick start (Windows)
 
 You need a Windows PC to act as the server (using a Chromebook or Linux machine instead? See [Chromebook and ChromeOS](#chromebook-and-chromeos)), and phones or other computers on the **same home Wi-Fi**.
@@ -69,13 +90,13 @@ Invitations expire after **five minutes** and work **once**. If it has expired, 
 
 ### Photo backup and sync
 
-Use **Add photos** to select the photos and videos you want to back up. BlocStash queues the selected items and uploads them from oldest to newest.
+Use the **Add photos** button to open the device import flow. Select photos and videos from the current device; BlocStash compares their filenames against the household master library before showing the review list. New files are selected automatically, while files already imported by any household member are left unchecked. Filter by **All**, **New** or **Already imported**, choose more media, and import only the checked files. The selected items are then queued and uploaded from oldest to newest.
 
 - The upload panel shows animated progress, the percentage complete, uploaded and remaining counts, and the file currently being processed.
 - You can hide or minimise the progress panel and continue browsing BlocStash. Hiding the panel does **not** cancel the upload queue.
 - BlocStash uses three concurrent upload workers. Failed items can be retried.
 - Completed uploads are checkpointed in the browser. If an upload is interrupted, select the same files again with **Add photos**; BlocStash checks the saved progress and skips items it has already completed.
-- When a potential duplicate is detected, choose whether to skip it or keep the additional copy. Duplicate matching is based on filenames, not a comparison of the actual photo or video contents.
+- The import review compares filenames case-insensitively across all Personal libraries and the Shared library. It does not hash or compare media contents, so different files with the same filename are treated as potential duplicates. You can deliberately select an already-imported file to upload another copy.
 - Keep BlocStash open while an upload is running. Minimising it may continue to work, depending on the browser and operating system. Switching apps or locking the phone can suspend background activity. Closing the tab/window or force-quitting the browser stops the active upload; unfinished items can be resumed by selecting the files again.
 - On iPhone and iPad, the browser cannot silently scan your entire Photos library. You must select the media you want to upload, and select unfinished files again after an interruption. The browser's Photos picker and device memory may also limit how many items you can select at once, so use manageable selections if a very large selection becomes slow or unresponsive.
 
@@ -269,16 +290,24 @@ If the legacy index is invalid, setup refuses to overwrite it. Repair or restore
 
 ## Backups and recovery
 
-Stop the server before copying the entire `stash-data` directory. This keeps `household.json`, media files and trash in a consistent backup. Do not back up only `household.json` or only `files/`.
+Stop the server before backing up. Copy the entire `stash-data` directory (including `household.json`) and, if you selected a separate central storage folder, copy that entire folder too. The central folder contains the original media, thumbnails and recoverable trash; `household.json` contains account and library metadata. Do not back up only one of these locations.
 
 Trash is automatically purged after 30 days. Keep independent backups if you need longer-term recovery.
 
+A deleted browser cookie only signs that browser out; it does not delete the household account, library indexes, or media. Open BlocStash and sign in again. If you have lost the password, use **Recover account with a key** on the sign-in screen. Each member can generate a personal recovery key in **Settings → Recovery keys**. The administrator also receives a **master household recovery key**, which can reset any member account. Recovery keys are displayed only when generated. Store them securely outside BlocStash; generating a replacement invalidates the previous key.
+
+Changing a password is available in **Settings → Change password**. Other active sessions for that account are signed out. Recovery keys reset account access only; they do not decrypt media or replace a full `stash-data` backup. If `household.json` or the media folder itself is lost or damaged, restore both the `stash-data` backup and the separate central storage folder (if configured). A media-only folder does not contain all library metadata, albums, ownership records or account details, so it cannot fully rebuild a household on its own.
+
 ## Local network and security
 
-- The default local server uses HTTP. Traffic is not encrypted on the LAN; use a trusted private Wi-Fi network.
+- The default local server uses HTTP. Traffic is not encrypted on the LAN; use a trusted private Wi-Fi network. For stronger protection against someone monitoring Wi-Fi traffic, use the HTTPS option below (Tailscale Serve) or configure your own certificate with `STASH_CERT` and `STASH_KEY`. The server prints a warning when running over HTTP.
 - Do not expose port 8787 directly to the public internet (no router port forwarding, no `tailscale funnel`). For access away from home, use the private Tailscale route described in [Access from anywhere](#access-from-anywhere-free-with-tailscale).
-- Repeated wrong passwords are rate limited (5 attempts, then a 15 minute block per device).
-- Passwords are stored as salted scrypt hashes. Session tokens are random and only their SHA-256 hashes are stored on the server. The browser receives an HttpOnly, SameSite=Strict session cookie.
+- Repeated wrong passwords are rate limited (5 attempts, then a 15 minute block per device), with an additional per-username limit.
+- Passwords are stored as salted scrypt hashes, not encrypted or stored as plain text. New accounts use a stronger scrypt work factor; existing accounts are upgraded automatically after their next successful login without changing their password.
+- Session tokens are random and only their SHA-256 hashes are stored on the server. Browser session cookies are HttpOnly and SameSite=Strict; the Secure attribute is added when the connection is HTTPS. Each account is limited to 25 active sessions.
+- Cross-origin API access is disabled by default. Unsafe API requests are checked against the request origin and Fetch Metadata headers.
+- Personal and shared library updates, uploads, and deletions are checked against the server-side media ownership records. Private media responses are not stored in the browser cache.
+- **Media and household metadata are not encrypted at rest.** Anyone with access to the PC account, selected storage drive, or an unprotected backup may be able to read them. Use full-disk encryption and protect Windows/macOS/Linux user accounts and backups.
 - Core app, login, upload and browsing work locally. The map and EXIF helper currently use external libraries/tiles and may need internet access.
 - Household metadata is currently stored in an atomic JSON database (`household.json`) to keep this build dependency-free. SQLite migration is a later hardening step; do not treat this first household build as a substitute for independent backups.
 
@@ -303,7 +332,7 @@ On ChromeOS, folders and drives are only visible to Linux after you share them: 
 ## Login, settings and local folders
 
 - Household login keeps users signed in for 30 days by default. On the login screen, uncheck **Keep me signed in for 30 days** to use a shorter one-day session.
-- Once logged in, the top-right **Settings** button is visible. It includes account/session duration, member list, invitations (admin), trash and sign out. Session duration can be changed to 30, 90 or 365 days.
+- Once logged in, the top-right **Settings** button is visible. It includes account/session duration, password changes, recovery-key generation, member list, invitations (admin), trash and sign out. Session duration can be changed to 30, 90 or 365 days.
 - The **Storage** button is shown only to the household administrator. It selects the server-owned central media folder. The login page no longer offers browser-local folder mode, so selecting a folder cannot bypass household authentication.
 - Passkey/biometric login is not yet enabled. WebAuthn needs a trusted secure origin for browser and phone support; the current LAN server uses plain HTTP. HTTPS/certificate setup is a prerequisite for the next authentication stage.
 
@@ -312,3 +341,10 @@ On ChromeOS, folders and drives are only visible to Linux after you share them: 
 New household uploads retain their original filenames on disk and are stored under `users/<username>/<year>/<month>/`. Capture date metadata is used when available; otherwise the file's last-modified date is used. Thumbnail files are stored alongside their original media with an internal dot-prefixed name. If the same account uploads two files with the same name on the same date, BlocStash adds a short unique suffix to the later stored copy; the filename shown in the library remains unchanged.
 
 Duplicate detection compares filenames only (case-insensitive). It does not read or hash the contents of selected or existing media, so it is substantially quicker, but two different files with the same filename are treated as potential duplicates.
+
+
+## Device media import (v4.1.6)
+
+Use the **Import photos and videos** button to open the in-app import workspace first. Choose **Browse device photos** to open the platform file/photo picker. After selection, BlocStash displays selected items with thumbnails, file details and a comparison against filenames in the household master library. New items are selected by default; items already present are left unchecked. You can filter the review list, select new items, clear the selection, add another batch, and confirm any intentional duplicate imports.
+
+A PWA cannot enumerate an iPhone/iPad Photos library or render its own replacement for Apple's native picker. iOS requires the user to select items in the system picker. BlocStash's custom workspace handles review, duplicate filtering and upload after that selection. Duplicate detection in this version is filename-based, not a cryptographic content comparison.

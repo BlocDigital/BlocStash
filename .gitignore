@@ -106,3 +106,4 @@ server/vendor/qrcode/__pycache__/exceptions.cpython-313.pyc
 server/vendor/qrcode/__pycache__/constants.cpython-313.pyc
 server/vendor/qrcode/__pycache__/base.cpython-313.pyc
 server/vendor/qrcode/__pycache__/__init__.cpython-313.pyc
+*.pyc
