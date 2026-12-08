@@ -96,24 +96,63 @@ async function saveHouse() {
 const b64 = b => Buffer.from(b).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const cookieName = 'stash_session';
-function cookies(req) { return Object.fromEntries(String(req.headers.cookie || '').split(';').map(x => x.trim().split('=').map(decodeURIComponent)).filter(x => x.length === 2)); }
+function cookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const at = part.indexOf('='); if (at < 1) continue;
+    const key = part.slice(0, at).trim();
+    try { out[key] = decodeURIComponent(part.slice(at + 1).trim()); } catch {}
+  }
+  return out;
+}
 function sessionUser(req) {
   const token = cookies(req)[cookieName]; if (!token) return null;
   const h = hash(token), session = household.sessions.find(x => x.hash === h && x.expires > Date.now());
   return session ? household.users.find(x => x.id === session.userId && x.disabled !== true) || null : null;
 }
 function safeUser(u) { return { id: u.id, username: u.username, role: u.role, created: u.created }; }
-function cookie(res, token, maxAge=30*86400) { res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`); }
-function clearCookie(res) { res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`); }
+function secureRequest(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  return Boolean(E.STASH_CERT && E.STASH_KEY) || (loopback(req) && (host.endsWith('.ts.net') || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https'));
+}
+function cookie(res, token, maxAge=30*86400, secure=false) {
+  res.setHeader('Set-Cookie', `${cookieName}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`);
+}
+function clearCookie(res, secure=false) {
+  res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`);
+}
+const PASSWORD_VERSION = 2;
+const SCRYPT_OPTIONS = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+function derivePassword(password, salt, options) {
+  return new Promise((resolve, reject) => crypto.scrypt(password, salt, 64, options, (e, key) => e ? reject(e) : resolve(key)));
+}
 async function passwordHash(password, salt=crypto.randomBytes(16).toString('hex')) {
-  const key = await new Promise((resolve,reject)=>crypto.scrypt(password,salt,64,(e,k)=>e?reject(e):resolve(k)));
-  return { salt, hash: key.toString('hex') };
+  const key = await derivePassword(password, salt, SCRYPT_OPTIONS);
+  return { salt, hash: key.toString('hex'), version: PASSWORD_VERSION };
 }
 async function passwordOK(password, user) {
-  const key = await new Promise((resolve,reject)=>crypto.scrypt(password,user.salt,64,(e,k)=>e?reject(e):resolve(k)));
-  const a=Buffer.from(key.toString('hex')), b=Buffer.from(user.passwordHash);
-  return a.length===b.length && crypto.timingSafeEqual(a,b);
+  // Accounts created before v4.1.2 use Node's original scrypt defaults (N=16384).
+  const options = user.passwordVersion === PASSWORD_VERSION ? SCRYPT_OPTIONS : { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+  const key = await derivePassword(password, user.salt, options);
+  const actual = Buffer.from(key.toString('hex'), 'hex');
+  let expected; try { expected = Buffer.from(user.passwordHash, 'hex'); } catch { return false; }
+  return actual.length === expected.length && expected.length === 64 && crypto.timingSafeEqual(actual, expected);
 }
+const RECOVERY_KEY_VERSION = 1;
+const normalizeRecoveryKey = value => String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+async function recoveryKeyHash(value, salt=crypto.randomBytes(16).toString('hex')) {
+  const normalized=normalizeRecoveryKey(value);
+  const key=await derivePassword(normalized,salt,SCRYPT_OPTIONS);
+  return {salt,hash:key.toString('hex'),version:RECOVERY_KEY_VERSION};
+}
+async function recoveryKeyOK(value, record) {
+  if(!record?.recoveryKeySalt || !record?.recoveryKeyHash) return false;
+  const key=await derivePassword(normalizeRecoveryKey(value),record.recoveryKeySalt,SCRYPT_OPTIONS);
+  const actual=Buffer.from(key.toString('hex'),'hex');
+  let expected;try{expected=Buffer.from(record.recoveryKeyHash,'hex')}catch{return false;}
+  return actual.length===expected.length&&expected.length===64&&crypto.timingSafeEqual(actual,expected);
+}
+function makeRecoveryKey(){const raw=crypto.randomBytes(20).toString('hex').toUpperCase();return raw.match(/.{1,5}/g).join('-');}
 const newId = () => crypto.randomBytes(16).toString('hex');
 function rememberSeconds(value){const n=Number(value);return [1,30,90,365].includes(n)?n*86400:30*86400;}
 function mediaNames(item) { return [`o_${item.id}.${item.ext}`, ...(item.th ? [`t_${item.id}.jpg`] : [])]; }
@@ -147,20 +186,26 @@ function authRecordFailure(keys) {
   }
 }
 const tooManyAttempts = (res, secs) => send(res, 429, `Too many failed attempts. Try again in ${Math.max(1, Math.ceil(secs / 60))} minute${secs > 90 ? 's' : ''}.`, 'text/plain; charset=utf-8', { 'Retry-After': String(secs) });
+let setupInProgress = false;
 async function householdApi(req,res,url) {
   const p=url.pathname, method=req.method;
   if (p === '/api/auth/status' && method === 'GET') return send(res,200,JSON.stringify({setup:household.users.length===0}),MIME.json,{'Cache-Control':'no-store'});
   if (p === '/api/auth/setup' && method === 'POST') {
-    if (household.users.length) return send(res,409,'setup already completed');
-    const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
-    if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(body.username||'') || typeof body.password!=='string' || body.password.length<12) return send(res,400,'username must be 3-32 characters and password at least 12 characters');
-    const pw=await passwordHash(body.password), user={id:newId(),username:body.username,role:'admin',created:Date.now(),salt:pw.salt,passwordHash:pw.hash};
-    household.users.push(user);
-    // One-time safe migration: legacy index.json becomes the first admin's private library.
-    try { const legacy=JSON.parse(await fsp.readFile(IDX,'utf8')); if (legacy && Array.isArray(legacy.items)) { household.personal[user.id]={items:legacy.items}; for(const item of legacy.items){for(const name of mediaNames(item))household.assetOwners[name]={scope:'personal',userId:user.id};} } }
-    catch(e) { if(e.code!=='ENOENT') return send(res,409,'Existing index.json is invalid; repair or back it up before setup.'); }
-    const token=b64(crypto.randomBytes(32)),days=rememberSeconds(body.rememberDays); household.sessions.push({hash:hash(token),userId:user.id,created:Date.now(),expires:Date.now()+days*1000});
-    await saveHouse(); cookie(res,token,days); return send(res,201,JSON.stringify({user:safeUser(user),migrated:(household.personal[user.id]?.items||[]).length}),MIME.json,{'Cache-Control':'no-store'});
+    if (household.users.length || setupInProgress) return send(res,409,'setup already completed or in progress');
+    setupInProgress = true;
+    try {
+      const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
+      if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(body.username||'') || typeof body.password!=='string' || body.password.length<12 || body.password.length>256) return send(res,400,'username must be 3-32 characters and password 12-256 characters');
+      let legacy = null;
+      try { legacy=JSON.parse(await fsp.readFile(IDX,'utf8')); if (!legacy || !Array.isArray(legacy.items)) return send(res,409,'Existing index.json is invalid; repair or back it up before setup.'); }
+      catch(e) { if(e.code!=='ENOENT') return send(res,409,'Existing index.json is invalid; repair or back it up before setup.'); }
+      const pw=await passwordHash(body.password), user={id:newId(),username:body.username,role:'admin',created:Date.now(),salt:pw.salt,passwordHash:pw.hash,passwordVersion:pw.version};
+      // One-time safe migration: legacy index.json becomes the first admin's private library.
+      if (legacy) { household.personal[user.id]={items:legacy.items}; for(const item of legacy.items){for(const name of mediaNames(item))household.assetOwners[name]={scope:'personal',userId:user.id};} }
+      household.users.push(user);
+      const token=b64(crypto.randomBytes(32)),days=rememberSeconds(body.rememberDays); household.sessions.push({hash:hash(token),userId:user.id,created:Date.now(),expires:Date.now()+days*1000});
+      await saveHouse(); cookie(res,token,days,secureRequest(req)); return send(res,201,JSON.stringify({user:safeUser(user),migrated:(household.personal[user.id]?.items||[]).length}),MIME.json,{'Cache-Control':'no-store'});
+    } finally { setupInProgress = false; }
   }
   if (p === '/api/auth/login' && method === 'POST') {
     const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
@@ -168,13 +213,57 @@ async function householdApi(req,res,url) {
     const user=household.users.find(x=>x.username.toLowerCase()===String(body.username||'').toLowerCase() && !x.disabled);
     if (!user || !(await passwordOK(String(body.password||''),user))) { authRecordFailure(guard); return send(res,401,'invalid username or password'); }
     authFails.delete(guard[1][0]);
-    const token=b64(crypto.randomBytes(32)),days=rememberSeconds(body.rememberDays); household.sessions=household.sessions.filter(x=>x.expires>Date.now()); household.sessions.push({hash:hash(token),userId:user.id,created:Date.now(),expires:Date.now()+days*1000});
-    await saveHouse(); cookie(res,token,days); return send(res,200,JSON.stringify({user:safeUser(user)}),MIME.json,{'Cache-Control':'no-store'});
+    if (user.passwordVersion !== PASSWORD_VERSION) {
+      const upgraded = await passwordHash(String(body.password));
+      user.salt = upgraded.salt; user.passwordHash = upgraded.hash; user.passwordVersion = upgraded.version;
+      await saveHouse();
+    }
+    const token=b64(crypto.randomBytes(32)),days=rememberSeconds(body.rememberDays); household.sessions=household.sessions.filter(x=>x.expires>Date.now()); household.sessions=household.sessions.filter(x=>x.userId!==user.id || x.expires>Date.now()).slice(-200); const userSessions=household.sessions.filter(x=>x.userId===user.id); if(userSessions.length>=25){const oldest=userSessions.sort((a,b)=>a.created-b.created)[0];household.sessions=household.sessions.filter(x=>x!==oldest);} household.sessions.push({hash:hash(token),userId:user.id,created:Date.now(),expires:Date.now()+days*1000});
+    await saveHouse(); cookie(res,token,days,secureRequest(req)); return send(res,200,JSON.stringify({user:safeUser(user)}),MIME.json,{'Cache-Control':'no-store'});
   }
-  if (p === '/api/auth/logout' && method === 'POST') { const token=cookies(req)[cookieName]; if(token) household.sessions=household.sessions.filter(x=>x.hash!==hash(token)); await saveHouse(); clearCookie(res); return send(res,200,'{}',MIME.json); }
+  if (p === '/api/auth/recover' && method === 'POST') {
+    const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
+    const username=String(body.username||'').trim(), guard=authKeys(req,username), locked=authLockedSeconds(guard);
+    if(locked)return tooManyAttempts(res,locked);
+    const target=household.users.find(x=>x.username.toLowerCase()===username.toLowerCase()&&!x.disabled);
+    const personal=target?await recoveryKeyOK(body.recoveryKey,target):false;
+    const master=target?await recoveryKeyOK(body.recoveryKey,{recoveryKeySalt:household.masterRecoveryKeySalt,recoveryKeyHash:household.masterRecoveryKeyHash}):false;
+    if(!target||(!personal&&!master)) { authRecordFailure(guard); return send(res,401,'username or recovery key is incorrect'); }
+    if(typeof body.newPassword!=='string'||body.newPassword.length<12||body.newPassword.length>256)return send(res,400,'new password must be 12-256 characters');
+    const pw=await passwordHash(body.newPassword);target.salt=pw.salt;target.passwordHash=pw.hash;target.passwordVersion=pw.version;
+    household.sessions=household.sessions.filter(x=>x.userId!==target.id);
+    authFails.delete(guard[1][0]);await saveHouse();
+    return send(res,200,JSON.stringify({recovered:true}),MIME.json,{'Cache-Control':'no-store'});
+  }
+  if (p === '/api/auth/logout' && method === 'POST') { const token=cookies(req)[cookieName]; if(token) household.sessions=household.sessions.filter(x=>x.hash!==hash(token)); await saveHouse(); clearCookie(res,secureRequest(req)); return send(res,200,'{}',MIME.json); }
   const user=sessionUser(req);
+  if (p === '/api/auth/change-password' && method === 'POST') {
+    if(!user)return send(res,401,'unauthorized');
+    const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
+    if(!(await passwordOK(String(body.currentPassword||''),user)))return send(res,401,'current password is incorrect');
+    if(typeof body.newPassword!=='string'||body.newPassword.length<12||body.newPassword.length>256)return send(res,400,'new password must be 12-256 characters');
+    if(body.newPassword===body.currentPassword)return send(res,400,'new password must be different');
+    const pw=await passwordHash(body.newPassword);user.salt=pw.salt;user.passwordHash=pw.hash;user.passwordVersion=pw.version;
+    const token=cookies(req)[cookieName],currentHash=token?hash(token):'';
+    household.sessions=household.sessions.filter(x=>x.userId!==user.id||x.hash===currentHash);
+    await saveHouse();return send(res,200,JSON.stringify({changed:true,otherSessionsRevoked:true}),MIME.json,{'Cache-Control':'no-store'});
+  }
+  if (p === '/api/auth/recovery-keys' && method === 'POST') {
+    if(!user)return send(res,401,'unauthorized');
+    const body=JSON.parse((await readBody(req,8192)).toString('utf8'));
+    if(!(await passwordOK(String(body.currentPassword||''),user)))return send(res,401,'current password is incorrect');
+    const personalKey=makeRecoveryKey(),personal=await recoveryKeyHash(personalKey);
+    user.recoveryKeySalt=personal.salt;user.recoveryKeyHash=personal.hash;user.recoveryKeyVersion=personal.version;
+    const result={personalKey,masterKey:null};
+    if(user.role==='admin'){
+      const masterKey=makeRecoveryKey(),master=await recoveryKeyHash(masterKey);
+      household.masterRecoveryKeySalt=master.salt;household.masterRecoveryKeyHash=master.hash;household.masterRecoveryKeyVersion=master.version;
+      result.masterKey=masterKey;
+    }
+    await saveHouse();return send(res,200,JSON.stringify(result),MIME.json,{'Cache-Control':'no-store'});
+  }
   if (p.startsWith('/api/auth/') && p === '/api/auth/me' && method === 'GET') return user ? send(res,200,JSON.stringify({user:safeUser(user)}),MIME.json,{'Cache-Control':'no-store'}) : send(res,401,'unauthorized');
-  if (p === '/api/auth/session' && method === 'POST') { if(!user)return send(res,401,'unauthorized'); const body=JSON.parse((await readBody(req,4096)).toString('utf8')); const days=rememberSeconds(body.rememberDays)/86400; const token=cookies(req)[cookieName]; const session=household.sessions.find(x=>x.hash===hash(token)); if(!session)return send(res,401,'unauthorized'); session.expires=Date.now()+days*86400*1000; await saveHouse(); cookie(res,token,days*86400); return send(res,200,JSON.stringify({rememberDays:days}),MIME.json,{'Cache-Control':'no-store'}); }
+  if (p === '/api/auth/session' && method === 'POST') { if(!user)return send(res,401,'unauthorized'); const body=JSON.parse((await readBody(req,4096)).toString('utf8')); const days=rememberSeconds(body.rememberDays)/86400; const token=cookies(req)[cookieName]; const session=household.sessions.find(x=>x.hash===hash(token)); if(!session)return send(res,401,'unauthorized'); session.expires=Date.now()+days*86400*1000; await saveHouse(); cookie(res,token,days*86400,secureRequest(req)); return send(res,200,JSON.stringify({rememberDays:days}),MIME.json,{'Cache-Control':'no-store'}); }
   if (p.startsWith('/api/household/')) {
     if (!user && p !== '/api/household/join') return send(res,401,'unauthorized');
     if (p === '/api/household/storage' && method === 'GET') {
@@ -216,13 +305,36 @@ async function householdApi(req,res,url) {
       return send(res,200,result.stdout,'image/svg+xml; charset=utf-8',{'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; sandbox"});
     }
     if (p === '/api/household/join' && method === 'POST') {
-      const body=JSON.parse((await readBody(req,8192)).toString('utf8')), invite=household.invites.find(x=>x.hash===hash(body.code||'')&&!x.used&&x.expires>Date.now());
+      const body=JSON.parse((await readBody(req,8192)).toString('utf8')), invite=household.invites.find(x=>x.hash===hash(body.code||'')&&!x.used&&!x.reserved&&x.expires>Date.now());
       const guard=authKeys(req,''), locked=authLockedSeconds([guard[0]]); if(locked) return tooManyAttempts(res,locked);
       if(!invite) { authRecordFailure([guard[0]]); return send(res,400,'invitation is invalid or expired'); }
-      if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(body.username||'')||typeof body.password!=='string'||body.password.length<12||household.users.some(x=>x.username.toLowerCase()===body.username.toLowerCase())) return send(res,400,'invalid or already-used username, or password too short');
-      const pw=await passwordHash(body.password), member={id:newId(),username:body.username,role:'member',created:Date.now(),salt:pw.salt,passwordHash:pw.hash};
-      invite.used=true; household.users.push(member); await saveHouse(); const token=b64(crypto.randomBytes(32)),days=rememberSeconds(body.rememberDays); household.sessions.push({hash:hash(token),userId:member.id,created:Date.now(),expires:Date.now()+days*1000}); await saveHouse(); cookie(res,token,days);
+      if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(body.username||'')||typeof body.password!=='string'||body.password.length<12||body.password.length>256||household.users.some(x=>x.username.toLowerCase()===body.username.toLowerCase())) return send(res,400,'invalid or already-used username, or password too short');
+      invite.reserved=true;
+      let pw; try { pw=await passwordHash(body.password); } catch(e) { delete invite.reserved; throw e; }
+      delete invite.reserved; invite.used=true; const member={id:newId(),username:body.username,role:'member',created:Date.now(),salt:pw.salt,passwordHash:pw.hash,passwordVersion:pw.version};
+      household.users.push(member); await saveHouse(); const token=b64(crypto.randomBytes(32)),days=rememberSeconds(body.rememberDays); household.sessions.push({hash:hash(token),userId:member.id,created:Date.now(),expires:Date.now()+days*1000}); await saveHouse(); cookie(res,token,days,secureRequest(req));
       return send(res,201,JSON.stringify({user:safeUser(member)}),MIME.json,{'Cache-Control':'no-store'});
+    }
+    if (p === '/api/household/import-check' && method === 'POST') {
+      // Compare only names supplied by this device. Never send other members' filenames back.
+      let body;
+      try { body=JSON.parse((await readBody(req,5*1024*1024)).toString('utf8')||'{}'); }
+      catch { return send(res,400,'invalid import comparison request'); }
+      if(!Array.isArray(body.names)||body.names.length>20000||body.names.some(x=>typeof x!=='string'||x.length>512)) return send(res,400,'invalid import comparison list');
+      const known = new Set();
+      for (const [userId, data] of Object.entries(household.personal || {})) {
+        for (const item of (data?.items || [])) {
+          if (!item || typeof item.name !== 'string') continue;
+          const owner=household.assetOwners[`o_${item.id}.${item.ext}`];
+          if(owner?.userId===userId) known.add(item.name.trim().toLowerCase());
+        }
+      }
+      for (const item of (household.shared?.items || [])) {
+        if (!item || typeof item.name !== 'string') continue;
+        if(household.assetOwners[`o_${item.id}.${item.ext}`]) known.add(item.name.trim().toLowerCase());
+      }
+      const matches=body.names.map(name=>known.has(name.trim().toLowerCase()));
+      return send(res,200,JSON.stringify({matches}),MIME.json,{'Cache-Control':'private, no-store'});
     }
     const lib=url.searchParams.get('scope') || 'personal';
     if (!['personal','shared'].includes(lib)) return send(res,400,'invalid library');
@@ -251,8 +363,16 @@ async function householdApi(req,res,url) {
       for(const item of body.items){
         if(!item||typeof item.id!=='string'||! /^[a-z0-9]{8,64}$/i.test(item.id)||typeof item.ext!=='string'||! /^[a-z0-9]{1,5}$/i.test(item.ext)||typeof item.name!=='string'||item.name.length>512) return send(res,400,'invalid media entry');
         const prior=oldMap.get(item.id);
-        if(lib==='shared' && prior && prior.ownerId!==user.id && user.role!=='admin') return send(res,403,'cannot edit another member\'s shared item');
-        if(lib==='shared') item.ownerId=prior?.ownerId||user.id;
+        const mediaOwner=household.assetOwners[`o_${item.id}.${item.ext}`];
+        if(!mediaOwner) return send(res,403,'media file is not registered to this household');
+        if(lib==='personal' && mediaOwner.userId!==user.id) return send(res,403,'cannot add another member\'s media to your personal library');
+        if(lib==='shared') {
+          const declaredOwner=prior?.ownerId || item.ownerId || user.id;
+          if(declaredOwner!==mediaOwner.userId) return send(res,403,'shared media ownership does not match');
+          if(declaredOwner!==user.id && (!prior || prior.ownerId!==declaredOwner) && user.role!=='admin') return send(res,403,'cannot add another member\'s private media to the shared library');
+          if(prior && prior.ownerId!==user.id && user.role!=='admin') return send(res,403,'cannot edit another member\'s shared item');
+          item.ownerId=declaredOwner;
+        }
       }
       // A device with an out-of-date copy of the library must not bring deleted (trashed) items back.
       const trashedIds=new Set(household.trash.filter(t=>t.scope===lib&&(lib==='shared'||t.userId===user.id)&&t.item&&t.item.id).map(t=>t.item.id));
@@ -268,6 +388,9 @@ async function householdApi(req,res,url) {
       const visible=new Set([...referencedNames('personal',user.id),...referencedNames('shared',user.id)]);
       await assertStorageReady();
       if(method==='PUT'){
+        const existingOwner = household.assetOwners[name];
+        if (existingOwner && (existingOwner.userId !== user.id || existingOwner.scope !== lib)) return send(res,403,'cannot overwrite media owned by another user or library');
+        if (!existingOwner && visible.has(name)) return send(res,409,'media identifier is already in use');
         const declared=Number(req.headers['content-length']); if(Number.isFinite(declared)&&declared>MAX_FILE_BYTES)return send(res,413,'file too large');
         const originalRaw=url.searchParams.get('original') || name;
         const original=path.basename(originalRaw).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,180) || name;
@@ -282,6 +405,16 @@ async function householdApi(req,res,url) {
       if(!visible.has(name)) return send(res,404,'not found');
       const file=mediaFile(name);
       if(method==='DELETE'){
+        const match = name.match(/^([ot])_([a-z0-9]+)\.([a-z0-9]{1,5})$/i);
+        if (!match) return send(res,400,'invalid media name');
+        const itemId = match[2];
+        const list = lib === 'shared' ? household.shared.items : (household.personal[user.id] || {items:[]}).items;
+        const entry = list.find(x => x && x.id === itemId);
+        if (!entry) return send(res,404,'not found in this library');
+        const originalName = `o_${itemId}.${entry.ext}`;
+        const owner = household.assetOwners[originalName];
+        const ownerId = entry.ownerId || owner?.userId;
+        if (!owner || (owner.userId !== user.id && !(lib === 'shared' && user.role === 'admin')) || (lib === 'shared' && ownerId !== user.id && user.role !== 'admin')) return send(res,403,'you do not have permission to delete this media');
         const target=path.join(trashDir(),`${Date.now()}_${crypto.randomBytes(5).toString('hex')}_${name}`);
         try{await fsp.rename(file,target);household.trash.push({name,stored:path.basename(target),originalPath:relativeMediaPath(name),userId:user.id,deleted:Date.now(),scope:lib});await saveHouse();}catch(e){if(e.code!=='ENOENT')throw e}
         return send(res,200,'{}',MIME.json);
@@ -289,7 +422,7 @@ async function householdApi(req,res,url) {
       let stat;try{stat=await fsp.stat(file)}catch{return send(res,404,'not found')}
       let start=0,end=stat.size-1,status=200; const range=req.headers.range;
       if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(!m||(!m[1]&&!m[2])||!stat.size)return send(res,416,'',undefined,{ 'Content-Range':`bytes */${stat.size}` });if(!m[1])start=Math.max(0,stat.size-Number(m[2]));else{start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end)}if(start>end||start>=stat.size)return send(res,416,'',undefined,{'Content-Range':`bytes */${stat.size}`});status=206}
-      const headers={'Content-Type':MIME[path.extname(name).slice(1).toLowerCase()]||'application/octet-stream','Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'private, max-age=3600'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
+      const headers={'Content-Type':MIME[path.extname(name).slice(1).toLowerCase()]||'application/octet-stream','Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'private, no-store'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
       res.writeHead(status,headers);if(method==='HEAD')return res.end();return fs.createReadStream(file,{start,end}).pipe(res);
     }
     if (p === '/api/household/trash' && method==='GET') return send(res,200,JSON.stringify({items:household.trash.filter(x=>x.userId===user.id || (user.role==='admin' && x.scope==='shared')).map(({stored,...x})=>x)}),MIME.json);
@@ -477,17 +610,36 @@ async function serveStatic(req, res, pathname) {
 
 async function handle(req, res) {
   const origin = req.headers.origin;
-  if (ORIGIN === '*' || !origin || origin === ORIGIN) res.setHeader('Access-Control-Allow-Origin', ORIGIN);
+  const configuredOrigin = ORIGIN && ORIGIN !== '*' ? String(ORIGIN).replace(/\/$/, '') : '';
+  // Same-origin is the default. Cross-origin access is opt-in via STASH_ORIGIN.
+  if (configuredOrigin && origin === configuredOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', configuredOrigin);
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,Range');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,POST,PUT,DELETE,OPTIONS');
+  }
   res.setHeader('Vary', 'Origin');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,Range');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,PUT,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (req.method === 'OPTIONS') return send(res, 204);
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  if (req.url && req.url.startsWith('/api/')) { res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache'); }
+  if (secureRequest(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  if (req.method === 'OPTIONS') {
+    if (!configuredOrigin || origin !== configuredOrigin) return send(res, 403, 'cross-origin access is disabled');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    return send(res, 204);
+  }
 
   let url;
   try { url = new URL(req.url, 'http://stash.local'); } catch { return send(res, 400, 'bad url'); }
+  if (url.pathname.startsWith('/api/') && !['GET','HEAD','OPTIONS'].includes(req.method)) {
+    const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (fetchSite === 'cross-site') return send(res,403,'cross-site request blocked');
+    if (origin) {
+      let originHost = ''; try { originHost = new URL(origin).host.toLowerCase(); } catch {}
+      if (!originHost || (originHost !== String(req.headers.host || '').toLowerCase() && origin !== configuredOrigin)) return send(res,403,'cross-origin request blocked');
+    }
+  }
   if (!url.pathname.startsWith('/api/')) {
     if (url.pathname === '/pair') return loopback(req)
       ? (household.users.length ? send(res,200,'<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>BlocStash pairing</title><main style=\"font:16px system-ui;max-width:560px;margin:40px auto;padding:20px\"><h1>BlocStash household</h1><p>Sign in to BlocStash on this computer, then choose Household → Invite member. Invitations are now account-based.</p><a href=\"/\">Open BlocStash</a></main>','text/html; charset=utf-8',{'Cache-Control':'no-store'}) : send(res, 200, pairPage(), 'text/html; charset=utf-8', { 'Cache-Control': 'no-store' }))
@@ -638,6 +790,7 @@ server.listen(PORT, '0.0.0.0', async () => {
   const proto = E.STASH_CERT && E.STASH_KEY ? 'https' : 'http';
   console.log(titleBanner());
   console.log(`BlocStash is running. Photos are stored in: ${DIR}`);
+  if (proto === 'http') console.warn('SECURITY: HTTP is not encrypted. Use Tailscale Serve (HTTPS) or configure STASH_CERT and STASH_KEY before using BlocStash on an untrusted network.');
   console.log(`On this computer: ${proto}://localhost:${PORT}`);
   lanReachable().forEach(address => console.log(`On your phone: ${proto}://${address}:${PORT} (same Wi-Fi)`));
   const ts = await tailscaleInfo();
