@@ -1979,108 +1979,6 @@
       }
     }
 
-    #lb .lb-zoom {
-      position: absolute;
-      left: 50%;
-      bottom: 36px;
-      transform: translateX(-50%);
-      z-index: 2100;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px;
-      background: var(--surf);
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      box-shadow: 0 1px 2px rgba(16,27,34,.05), 0 8px 30px -10px rgba(16,27,34,.25);
-      -webkit-backdrop-filter: blur(14px) saturate(1.6);
-      backdrop-filter: blur(14px) saturate(1.6)
-    }
-
-    #lb #track {
-      touch-action: none
-    }
-
-    #lb .slide {
-      overflow: hidden
-    }
-
-    #lb .slide .zoom-l {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      will-change: transform;
-      cursor: grab
-    }
-
-    #lb .slide .zoom-l:active {
-      cursor: grabbing
-    }
-
-    #lb .lb-zoom button {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      border: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font: 700 20px/1 Body, system-ui, sans-serif;
-      cursor: pointer;
-      display: grid;
-      place-items: center;
-      transition: transform .1s
-    }
-
-    #lb .zb button:active {
-      transform: scale(.92)
-    }
-
-    #lb .zb button:disabled {
-      opacity: .35;
-      cursor: default
-    }
-
-    #lb .lb-zoom .zl {
-      min-width: 66px;
-      text-align: center;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: .01em;
-      color: var(--ink)
-    }
-
-    #lb .zl {
-      position: absolute;
-      inset: 0;
-      z-index: 2000;
-      pointer-events: none;
-      display: none
-    }
-
-    #lb .zl img,
-    #lb .zl video {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      object-position: center;
-      cursor: grab;
-      user-select: none;
-      -webkit-user-select: none
-    }
-
-    #lb .zl:active img,
-    #lb .zl:active video {
-      cursor: grabbing
-    }
-
-    #lb .zl .zb button {
-      pointer-events: auto
-    }
-
 
     /* Device media import review */
     #card.import-dialog {
@@ -2576,7 +2474,6 @@
       <div class="slide" data-r="cur"></div>
       <div class="slide" data-r="next"></div>
     </div>
-    <div class="lb-zoom"><button id="zm" class="zbtn" type="button" aria-label="Zoom out">−</button><span class="zl">100%</span><button id="zp" class="zbtn" type="button" aria-label="Zoom in">+</button></div>
     <div class="lb-top"><button id="lc" class="pill" type="button">Close</button>
       <div class="pill count" id="lm" aria-live="polite"></div><button id="ls" class="pill"
         type="button">Slideshow</button>
