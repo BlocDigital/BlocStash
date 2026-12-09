@@ -3,3 +3,4 @@
 
 # Explicitly mark HTML as text so line endings are normalized on checkout
 *.html text
+*.html text eol=lf
