@@ -420,9 +420,20 @@ async function householdApi(req,res,url) {
         return send(res,200,'{}',MIME.json);
       }
       let stat;try{stat=await fsp.stat(file)}catch{return send(res,404,'not found')}
+      const ext=path.extname(name).slice(1).toLowerCase();
+      if(method==='GET'&&ext==='heic'){
+        const script=path.join(__dirname,'heic_jpeg.py');
+        const env={...process.env};
+        let res2;
+        if(process.platform==='win32'){res2=spawnSync('py',['-3',script,file],{env,timeout:30000,maxBuffer:20*1024*1024});if(res2.error||res2.status!==0)res2=spawnSync('python',[script,file],{env,timeout:30000,maxBuffer:20*1024*1024})}
+        else{res2=spawnSync('python3',[script,file],{env,timeout:30000,maxBuffer:20*1024*1024})}
+        if(res2.error||res2.status!==0||!res2.stdout)return send(res,503,'HEIC preview needs the pillow-heif Python package. Install: pip install pillow-heif',MIME.text);
+        const ct='image/jpeg';const h={'Content-Type':ct,'Content-Length':res2.stdout.length,'Cache-Control':'private, no-store'};
+        res.writeHead(200,h);res.end(res2.stdout);return;
+      }
       let start=0,end=stat.size-1,status=200; const range=req.headers.range;
       if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(!m||(!m[1]&&!m[2])||!stat.size)return send(res,416,'',undefined,{ 'Content-Range':`bytes */${stat.size}` });if(!m[1])start=Math.max(0,stat.size-Number(m[2]));else{start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end)}if(start>end||start>=stat.size)return send(res,416,'',undefined,{'Content-Range':`bytes */${stat.size}`});status=206}
-      const headers={'Content-Type':MIME[path.extname(name).slice(1).toLowerCase()]||'application/octet-stream','Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'private, no-store'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
+      const headers={'Content-Type':MIME[ext]||'application/octet-stream','Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'private, no-store'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
       res.writeHead(status,headers);if(method==='HEAD')return res.end();return fs.createReadStream(file,{start,end}).pipe(res);
     }
     if (p === '/api/household/trash' && method==='GET') return send(res,200,JSON.stringify({items:household.trash.filter(x=>x.userId===user.id || (user.role==='admin' && x.scope==='shared')).map(({stored,...x})=>x)}),MIME.json);
@@ -738,9 +749,20 @@ async function handle(req, res) {
     return send(res, 200, '{}', MIME.json);
   }
   if (req.method === 'GET' || req.method === 'HEAD') {
-    let stat;
-    try { stat = await fsp.stat(file); } catch { return send(res, 404, 'not found'); }
-    let start = 0, end = stat.size - 1, status = 200;
+  let stat;
+  try { stat = await fsp.stat(file); } catch { return send(res, 404, 'not found'); }
+  const ext = path.extname(fileName).slice(1).toLowerCase();
+  if (req.method === 'GET' && ext === 'heic') {
+    try {
+      const result = execFile(path.join(__dirname, 'heic_jpeg.py'), [file], { timeout: 30000, maxBuffer: 10 * 1024 * 1024 });
+      let buf = ''; let errBuf = ''; result.stdout.on('data', d => { buf += d }); result.stderr.on('data', d => { errBuf += d });
+      return new Promise((resolve, reject) => { result.on('close', code => {
+        if (code === 0) { const ct = 'image/jpeg'; const h = { 'Content-Type': ct, 'Content-Length': Buffer.byteLength(buf), 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }; if (url.searchParams.has('dl')) h['Content-Disposition'] = 'attachment'; if (!res.headersSent) res.writeHead(200, h); res.end(buf); resolve() }
+        else { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end('HEIC conversion failed'); resolve() }
+      }); result.on('error', () => { if (!res.headersSent) res.writeHead(503, { 'Content-Type': 'text/plain' }); res.end('HEIC preview needs the pillow-heif Python package. Install: pip install pillow-heif'); resolve() }) })
+    } catch (e) { return send(res, 503, 'HEIC preview needs the pillow-heif Python package. Install: pip install pillow-heif') }
+  }
+  let start = 0, end = stat.size - 1, status = 200;
     const range = req.headers.range;
     if (range) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(range);
