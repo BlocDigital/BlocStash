@@ -861,7 +861,7 @@ const Awake=(()=>{
     let stream=null;try{stream=cv.captureStream(15)}catch(e){}
     try{
       const AC=window.AudioContext||window.webkitAudioContext;
-      if(AC&&stream){actx=new AC();osc=actx.createOscillator();gain=actx.createGain();gain.gain.value=0.012;osc.type="sine";osc.frequency.value=220;
+      if(AC&&stream){actx=new AC();osc=actx.createOscillator();gain=actx.createGain();gain.gain.value=0.01;osc.type="sine";osc.frequency.value=220;
         const dest=actx.createMediaStreamDestination();osc.connect(gain);gain.connect(dest);osc.start();
         dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
     }catch(e){actx=null;osc=null}
