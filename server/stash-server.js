@@ -426,6 +426,34 @@ async function householdApi(req,res,url) {
       res.writeHead(status,headers);if(method==='HEAD')return res.end();return fs.createReadStream(file,{start,end}).pipe(res);
     }
     if (p === '/api/household/trash' && method==='GET') return send(res,200,JSON.stringify({items:household.trash.filter(x=>x.userId===user.id || (user.role==='admin' && x.scope==='shared')).map(({stored,...x})=>x)}),MIME.json);
+    // Unshare: remove items from the Shared library. Only the person who shared an item (or the administrator) may do this.
+    // The personal copy is untouched. If nothing else shows the item any more, its files go to the trash, like a shared delete.
+    if (p === '/api/household/unshare' && method==='POST') {
+      await assertStorageReady();
+      const body=JSON.parse((await readBody(req,1024*1024)).toString('utf8'));
+      const ids=new Set(Array.isArray(body&&body.ids)?body.ids.filter(x=>typeof x==='string'&&/^[a-z0-9]{8,64}$/i.test(x)):[]);
+      if(!ids.size) return send(res,400,'choose at least one item to unshare');
+      const mine=household.shared.items.filter(x=>x&&ids.has(x.id)&&(x.ownerId===user.id||user.role==='admin'));
+      if(!mine.length) return send(res,404,'none of those items is in the shared library, or you did not share them');
+      const unshared=[], trashed=[];
+      for(const item of mine){
+        const ownerId=item.ownerId||user.id;
+        const stillShown=(household.personal[ownerId]?.items||[]).some(x=>x&&x.id===item.id);
+        household.shared={items:household.shared.items.filter(x=>!(x&&x.id===item.id))};
+        unshared.push(item.id);
+        if(stillShown) continue;
+        const original=`o_${item.id}.${item.ext}`, names=[original,...(item.th?[`t_${item.id}.jpg`]:[])];
+        if(!household.assetOwners[original]) continue;
+        const moved=[];
+        try { for(const name of names){ const stored=`${Date.now()}_${crypto.randomBytes(5).toString('hex')}_${name}`, originalPath=relativeMediaPath(name); try{ await fsp.rename(path.join(mediaDir(),originalPath),path.join(trashDir(),stored)); moved.push({name,stored,originalPath}); }catch(e){ if(e.code!=='ENOENT') throw e; } } }
+        catch(e){ for(const x of moved){ const dest=path.join(mediaDir(),x.originalPath||x.name); await fsp.mkdir(path.dirname(dest),{recursive:true}); await fsp.rename(path.join(trashDir(),x.stored),dest).catch(()=>{}); } throw e; }
+        for(const f of moved) delete household.assetOwners[f.name];
+        household.trash.push({id:newId(),item,files:moved,userId:ownerId,scope:'shared',deleted:Date.now()});
+        trashed.push(item.id);
+      }
+      await saveHouse();
+      return send(res,200,JSON.stringify({unshared,trashed}),MIME.json,{'Cache-Control':'no-store'});
+    }
     if (p === '/api/household/trash-item' && method==='POST') {
       await assertStorageReady();
       const body=JSON.parse((await readBody(req,16384)).toString('utf8')), item=body.item;
