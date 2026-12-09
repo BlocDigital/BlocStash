@@ -158,7 +158,7 @@
       flex: none;
       width: .27em;
       height: .27em;
-      background: var(--sun);
+      background: #3ad9ff;
       margin-left: .09em;
       vertical-align: middle
     }
@@ -2208,8 +2208,15 @@
       height: 100%;
       object-fit: contain;
       display: block;
-      -webkit-user-drag: none
+      -webkit-user-drag: none;
+      transform-origin: center
     }
+    #track .slide img.zl1,
+    #track .slide video.zl1 { transform: scale(1.5) }
+    #track .slide img.zl2,
+    #track .slide video.zl2 { transform: scale(2) }
+    #track .slide img.zl3,
+    #track .slide video.zl3 { transform: scale(3) }
 
     #lb .lb-top {
       position: absolute;
@@ -2295,6 +2302,39 @@
 
     #lb .act.danger {
       color: #ff9b9b
+    }
+
+    #lb .lb-bottom-right {
+      flex: 0 0 auto;
+      margin-left: 24px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    #lb .lb-bottom-right .zoom-btn {
+      min-height: 56px;
+      min-width: 64px;
+      padding: 0 18px;
+      border-radius: 22px;
+      border-color: transparent;
+      background: transparent;
+      font-size: 16px;
+      box-shadow: none;
+      font: 700 17px/1 Body, system-ui, sans-serif;
+      color: #3ad9ff;
+      -webkit-backdrop-filter: blur(16px) saturate(1.4);
+      backdrop-filter: blur(16px) saturate(1.4);
+      border: 1px solid rgba(58, 217, 255, .25);
+      transition: background .15s, transform .12s, border-color .15s;
+    }
+
+    #lb .lb-bottom-right .zoom-btn:active {
+      transform: scale(.95);
+    }
+
+    #lb .lb-bottom-right .zoom-btn:hover {
+      background: rgba(58, 217, 255, .12);
     }
 
     #lb #lf {
@@ -2481,7 +2521,10 @@
       class="arrow right" type="button" aria-label="Next">&#8250;</button>
     <div class="lb-bottom"><button id="lf" class="act" type="button" aria-label="Favourite">&#9825;</button><button
         id="li" class="act" type="button">Info</button><button id="la" class="act" type="button">Album</button><button
-        id="ld" class="act danger" type="button">Delete</button></div>
+        id="ld" class="act danger" type="button">Delete</button><div class="lb-bottom-right">
+        <button class="zoom-btn" id="lbZoomOut" type="button" aria-label="Zoom out in lightbox">−</button>
+        <button class="zoom-btn" id="lbZoomIn" type="button" aria-label="Zoom in in lightbox">+</button>
+      </div></div>
   </div>
   <div id="dlg">
     <div id="card"></div>
@@ -2552,7 +2595,7 @@
         if (!blobs.has(n)) { const p = files.getFileHandle(n).then(h => h.getFile()).then(f => URL.createObjectURL(f)); p.catch(() => blobs.delete(n)); blobs.set(n, p) } return blobs.get(n)
       }
     };
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load() } }), { rootMargin: "600px" });
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load() } }), { rootMargin: "1200px" });
     const when = i => i.taken || i.added, fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
     const SCENE = '<svg viewBox="0 0 160 100" aria-hidden="true"><circle cx="112" cy="40" r="20" fill="#FFC93C"/><path d="M0 72q30-30 62-8t58-12q24-6 40 6v36H0z" fill="#7fb7b0"/><path d="M0 84q36-26 74-6t86-4v26H0z" fill="#5BB382"/></svg>';
     const toast = (m, ms = 3000) => { let t = $("#toast"); if (!t) { t = el("div"); t.id = "toast"; document.body.append(t) } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms) };
@@ -2780,7 +2823,8 @@
       let e;
       if (it.kind === "video") { e = el("video"); e.playsInline = true; e.controls = true; e.preload = "metadata"; e.onended = () => { if (show) step(1) } }
       else { e = el("img"); e.decoding = "async"; e.alt = it.name; e.draggable = false }
-      U(it).then(u => { if (e.isConnected) e.src = u }).catch(() => toast("Couldn’t load this item"));
+      U(it).then(u => { if (e.isConnected) e.src = u }).catch(() => toast("Couldn't load this item"));
+      if (zoomLevel > 0) e.classList.add(`zl${zoomLevel}`);
       slide.append(e);
     }
     // The three slides always hold the previous, current and next item, so the neighbours are ready before you move.
@@ -2832,6 +2876,23 @@
       b.push(a); const r = await modal(it.name, b, btns);
       if (r === "loc") { closeLb(); tab = "map"; if (it.lat != null) { render(); drawMap(it) } else { pick = it; render(); toast("Tap the map to place it", 4000) } }
     };
+    // ---- Lightbox zoom buttons ----
+    // Zoom buttons are disabled when already at the coarsest (grid) or finest (years) zoom level.
+    const lbZoomIn = $( "#lbZoomIn" );
+    const lbZoomOut = $( "#lbZoomOut" );
+    lbZoomIn.onclick = () => { if ( zoomLevel <= 0 ) return; zoomLevel--; if ( zoomLevel === 0 ) zoomFocus = null; paint(); applyZoom(); };
+    lbZoomOut.onclick = () => { if ( zoomLevel >= 3 ) return; if ( zoomLevel === 1 ) zoomFocus = zoomFocus ? { y: zoomFocus.y } : null; if ( zoomLevel === 2 ) zoomFocus = null; zoomLevel++; paint(); applyZoom(); };
+
+    function applyZoom() {
+      const slide = slideEl("cur");
+      const img = slide.querySelector("img");
+      const vid = slide.querySelector("video");
+      const el = img || vid;
+      if (!el) return;
+      el.className = el.className.replace(/\bzl\d\b/g, "");
+      if (zoomLevel > 0) el.classList.add(`zl${zoomLevel}`);
+    }
+
     // Swipe: the whole track follows your finger, so the neighbour slides in as you drag. On release it finishes or snaps back.
     let drag = null;
     const trackEl = $("#track");

@@ -790,16 +790,18 @@ const BIG_FONT = {
   H: ['#...#', '#...#', '#####', '#...#', '#...#'], R: ['####.', '#...#', '####.', '#..#.', '#...#'],
   V: ['#...#', '#...#', '#...#', '.#.#.', '..#..']
 };
-function bigText(word) {
+function bigText(word, color = null) {
   const rows = ['', '', '', '', ''];
-  for (const ch of word) for (let r = 0; r < 5; r++) rows[r] += ch === ' ' ? '   ' : BIG_FONT[ch][r].replace(/\./g, ' ') + ' ';
+  for (const ch of word) for (let r = 0; r < 5; r++) {
+    rows[r] += ch === ' ' ? '   ' : (color ? `\x1b[1;34m${BIG_FONT[ch][r].replace(/\./g, ' ')}\x1b[0m` : BIG_FONT[ch][r].replace(/\./g, ' ')) + ' ';
+  }
   return rows.map(x => x.trimEnd());
 }
 // Compact on purpose: the whole startup screen must fit the default console window (about 30 rows x 120 columns).
 function titleBanner() {
   const color = process.stdout.isTTY && !process.env.NO_COLOR, cyan = x => color ? `\x1b[1;36m${x}\x1b[0m` : x;
   const wide = !process.stdout.columns || process.stdout.columns >= 100;     // one 93-column line, or two lines for narrow consoles
-  const rows = (wide ? [bigText('BLOCSTASH SERVER')] : [bigText('BLOCSTASH'), bigText('SERVER')]).flatMap((r, i) => i ? ['', ...r] : r);
+  const rows = (wide ? [bigText('BLOCSTASH SERVER', '#3ad9ff')] : [bigText('BLOCSTASH', '#3ad9ff'), bigText('SERVER', '#3ad9ff')]).flatMap((r, i) => i ? ['', ...r] : r);
   return [...rows.map(x => cyan('  ' + x)), ''].join('\n');
 }
 function keepOpenWarning() {
