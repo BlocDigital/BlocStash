@@ -2,6 +2,13 @@
 
 BlocStash is a local-first household photo and video library. One computer — a [Windows](https://www.microsoft.com/windows) PC, or a [Chromebook](https://www.google.com/chromebook/)/[Linux](https://www.linux.org/) machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
 
+## Update after v4.1.7
+
+- Viewer zoom: **+** now makes the photo or video bigger and **−** makes it smaller. The viewer keeps its own zoom, so the Photos grid zoom is unchanged. A zoomed photo can be dragged to see other parts, and a new photo always opens at normal size.
+- Viewer zoom buttons are the same size as the buttons next to them. On phones the zoom pill sits just above the bottom bar.
+- Thumbnails load faster: the server works out who may see which files once per library change, not for every thumbnail. Browsers keep thumbnails for 30 days and photos for a day, so scrolling back does not download them again.
+- Thumbnails start loading two screens before they come into view, so they are ready when you scroll.
+
 ## v4.1.6 update
 
 - Photo viewer rebuilt: photos and videos fill the whole screen with no frame. Controls float over the media and are larger. Swiping moves the photo with your finger, and the next or previous photo is already loaded and visible during the move. A tap shows or hides the controls.

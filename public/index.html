@@ -2185,8 +2185,9 @@
       top: 0;
       bottom: 0;
       width: 100%;
-      display: grid;
-      place-items: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       overflow: hidden
     }
 
@@ -2204,6 +2205,9 @@
 
     #track .slide img,
     #track .slide video {
+      flex: none;
+      min-width: 0;
+      min-height: 0;
       width: 100%;
       height: 100%;
       object-fit: contain;
@@ -2211,13 +2215,6 @@
       -webkit-user-drag: none;
       transform-origin: center
     }
-    #track .slide img.zl1,
-    #track .slide video.zl1 { transform: scale(1.5) }
-    #track .slide img.zl2,
-    #track .slide video.zl2 { transform: scale(2) }
-    #track .slide img.zl3,
-    #track .slide video.zl3 { transform: scale(3) }
-
     #lb .lb-top {
       position: absolute;
       left: 0;
@@ -2314,20 +2311,26 @@
 
     #lb .lb-bottom-right .zoom-btn {
       min-height: 56px;
-      min-width: 64px;
-      padding: 0 18px;
+      min-width: 56px;
+      padding: 0 14px;
       border-radius: 22px;
-      border-color: transparent;
-      background: transparent;
-      font-size: 16px;
-      box-shadow: none;
-      font: 700 17px/1 Body, system-ui, sans-serif;
-      color: #3ad9ff;
-      -webkit-backdrop-filter: blur(16px) saturate(1.4);
-      backdrop-filter: blur(16px) saturate(1.4);
       border: 1px solid rgba(58, 217, 255, .25);
+      background: transparent;
+      box-shadow: none;
+      font: 700 22px/1 Body, system-ui, sans-serif;
+      color: #3ad9ff;
+      cursor: pointer;
       transition: background .15s, transform .12s, border-color .15s;
     }
+    /* At the zoom limits the button stays visible and in place, greyed out, and ignores hover and press */
+    #lb .lb-bottom-right .zoom-btn:disabled { opacity: 1; color: rgba(160, 172, 186, .55); border-color: rgba(160, 172, 186, .22); background: transparent; cursor: default; transform: none }
+    #lb .lb-bottom-right .zoom-btn:disabled:hover { background: transparent }
+    /* On phones the zoom pill sits just above the bottom bar, so it never pushes the other buttons out of view */
+    @media (max-width: 760px) {
+      #lb .lb-bottom-right { position: absolute; right: 14px; bottom: calc(var(--sab) + 104px); margin: 0; gap: 6px; padding: 5px; border-radius: 26px; background: rgba(16, 20, 30, .6); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid rgba(255, 255, 255, .12); z-index: 3 }
+      #lb .lb-bottom-right .zoom-btn { border-radius: 20px }
+    }
+    @media (max-width: 760px) { #lb .lb-bottom-right .zoom-btn { min-width: 52px; padding: 0 12px; font-size: 20px } }
 
     #lb .lb-bottom-right .zoom-btn:active {
       transform: scale(.95);
@@ -2371,6 +2374,16 @@
       opacity: 0;
       pointer-events: none
     }
+
+    /* Full-size photo on phones: stays inside the app, with its own Close button */
+    #fullView { position: fixed; inset: 0; z-index: 2100; background: #000; color: #fff }
+    #fullView[hidden] { display: none }
+    #fullView .fv-media { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--sat, 0px) + 64px) 8px calc(var(--sab, 0px) + 72px); box-sizing: border-box }
+    #fullView .fv-media img, #fullView .fv-media video { max-width: 100%; max-height: 100%; object-fit: contain; display: block }
+    #fullView .fv-top, #fullView .fv-bottom { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: 0 16px; z-index: 2; pointer-events: none }
+    #fullView .fv-top { top: calc(var(--sat, 0px) + 12px); justify-content: flex-start }
+    #fullView .fv-bottom { bottom: calc(var(--sab, 0px) + 14px) }
+    #fullView button { pointer-events: auto; font: 700 16px/1 Body, system-ui, sans-serif; color: #fff; background: rgba(16, 20, 30, .75); border: 1px solid rgba(255, 255, 255, .2); border-radius: 22px; min-height: 44px; padding: 0 18px; cursor: pointer }
 
     @media (hover:hover) {
 
@@ -2520,11 +2533,16 @@
     </div><button id="lp" class="arrow left" type="button" aria-label="Previous">&#8249;</button><button id="ln"
       class="arrow right" type="button" aria-label="Next">&#8250;</button>
     <div class="lb-bottom"><button id="lf" class="act" type="button" aria-label="Favourite">&#9825;</button><button
-        id="li" class="act" type="button">Info</button><button id="la" class="act" type="button">Album</button><button
+        id="li" class="act" type="button">Info &amp; download</button><button id="la" class="act" type="button">Album</button><button
         id="ld" class="act danger" type="button">Delete</button><div class="lb-bottom-right">
         <button class="zoom-btn" id="lbZoomOut" type="button" aria-label="Zoom out in lightbox">−</button>
         <button class="zoom-btn" id="lbZoomIn" type="button" aria-label="Zoom in in lightbox">+</button>
       </div></div>
+  </div>
+  <div id="fullView" hidden role="dialog" aria-modal="true" aria-label="Full-size photo">
+    <div class="fv-media" id="fvMedia"></div>
+    <div class="fv-top"><button id="fvClose" type="button">Close</button></div>
+    <div class="fv-bottom"><button id="fvShare" type="button" hidden>Share or save</button></div>
   </div>
   <div id="dlg">
     <div id="card"></div>
@@ -2558,6 +2576,102 @@
     let cfg = JSON.parse(LS.getItem("stash.cfg") || "null"), idx = { items: [] }, tab = "photos", album = "", q = "", sel = null, selectionAnchor = null, view = [], cur = 0, show = null, map = null, cluster = null, pick = null, fitted = false, st, tt;
     const api = p => cfg.url + "/api/" + p, H = () => ({ Authorization: "Bearer " + cfg.token });
     const nm = (i, t) => t && i.th ? `t_${i.id}.jpg` : `o_${i.id}.${i.ext}`, U = (i, t) => D.url(nm(i, t));
+    // ---- HEIC photos on a computer without the Python converter: decoded in the browser with the bundled libheif decoder (public/vendor/libheif). ----
+    const isHeicItem = it => /\.(heic|heif)$/i.test(it.name || "") || /^(heic|heif)$/i.test(it.ext || "");
+    let heifReady = null, heifChain = Promise.resolve();
+    const heifUrls = new Map();
+    function loadHeif() {
+      return heifReady ||= new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "/vendor/libheif/libheif.js";
+        s.onload = async () => {
+          try {
+            const wasmBinary = new Uint8Array(await (await fetch("/vendor/libheif/libheif.wasm")).arrayBuffer());
+            const lib = libheif({ wasmBinary, locateFile: f => "/vendor/libheif/" + f });
+            const t0 = Date.now();
+            while (!lib.HeifDecoder) { if (Date.now() - t0 > 20000) throw new Error("decoder timeout"); await new Promise(r => setTimeout(r, 50)) }
+            resolve(lib);
+          } catch (e) { heifReady = null; reject(e) }
+        };
+        s.onerror = () => { heifReady = null; reject(new Error("decoder file missing")) };
+        document.head.append(s);
+      });
+    }
+    function decodeHeifTo(lib, bytes, side) {
+      const dec = new lib.HeifDecoder(), imgs = dec.decode(bytes);
+      if (!imgs.length) throw new Error("no image in file");
+      const im = imgs[0], w = im.get_width(), h = im.get_height();
+      const pix = { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+      return new Promise((res, rej) => im.display(pix, d => d ? res() : rej(new Error("decode failed")))).then(() => {
+        if (typeof im.free === "function") im.free();
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        c.getContext("2d").putImageData(new ImageData(pix.data, w, h), 0, 0);
+        let out = c;
+        if (side && Math.max(w, h) > side) { const k = side / Math.max(w, h); out = document.createElement("canvas"); out.width = Math.round(w * k); out.height = Math.round(h * k); out.getContext("2d").drawImage(c, 0, 0, out.width, out.height) }
+        return new Promise(res => out.toBlob(res, "image/jpeg", 0.92));
+      }).then(blob => { if (!blob) throw new Error("encode failed"); return URL.createObjectURL(blob) });
+    }
+    // Original HEIC bytes are fetched with dl=1 so the server does not try its own converter again. Jobs run one at a time.
+    function heicFallback(it, side) {
+      const key = it.id + ":" + side;
+      if (!heifUrls.has(key)) {
+        const job = Promise.resolve(U(it)).then(u => {
+          const raw = u + (u.includes("?") ? "&" : "?") + "dl=1";
+          const run = heifChain.then(async () => {
+            const [lib, r] = await Promise.all([loadHeif(), fetch(raw, { credentials: "same-origin" })]);
+            if (!r.ok) throw new Error("download " + r.status);
+            return decodeHeifTo(lib, new Uint8Array(await r.arrayBuffer()), side);
+          });
+          heifChain = run.catch(() => { });
+          return run;
+        });
+        job.catch(() => heifUrls.delete(key));
+        heifUrls.set(key, job);
+      }
+      return heifUrls.get(key);
+    }
+    // Phones: the full-size photo opens in this app (never as a page navigation, which trapped the installed PWA).
+    const isPhoneView = () => window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
+    let fullShown = null;
+    async function fullBlob(it) {
+      if (it.kind !== "video" && isHeicItem(it)) return (await fetch(await heicFallback(it, 0))).blob();
+      const u = await Promise.resolve(U(it));
+      const r = await fetch(cfg.mode === "folder" ? u : u + "&dl=1", { credentials: "same-origin" });
+      if (!r.ok) throw new Error("download " + r.status);
+      return r.blob();
+    }
+    async function showFullRes(it) {
+      const fv = $("#fullView"), media = $("#fvMedia"), share = $("#fvShare");
+      closeFull(); fv.hidden = false; share.hidden = true;
+      media.textContent = ""; media.append(el("p", "", "Loading full size…"));
+      try {
+        const blob = await fullBlob(it);
+        const isVideo = it.kind === "video";
+        const name = isHeicItem(it) && !isVideo ? (it.name || "photo").replace(/\.(heic|heif)$/i, ".jpg") : (it.name || (isVideo ? "video" : "photo"));
+        const url = URL.createObjectURL(blob);
+        const node = el(isVideo ? "video" : "img");
+        if (isVideo) { node.controls = true; node.playsInline = true } else node.alt = it.name || "";
+        node.src = url; media.textContent = ""; media.append(node);
+        const file = new File([blob], name, { type: blob.type || (isVideo ? "video/mp4" : "image/jpeg") });
+        fullShown = { url, file };
+        share.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+      } catch (e) { closeFull(); toast("Could not load the full-size photo", 4000) }
+    }
+    function closeFull() {
+      const fv = $("#fullView"); fv.hidden = true; $("#fvMedia").textContent = "";
+      if (fullShown) URL.revokeObjectURL(fullShown.url); fullShown = null;
+    }
+    $("#fvClose").onclick = closeFull;
+    $("#fvShare").onclick = async () => {
+      if (!fullShown) return;
+      try { await navigator.share({ files: [fullShown.file], title: fullShown.file.name }) }
+      catch (e) { if (e && e.name !== "AbortError") toast("Could not share this photo", 4000) }
+    };
+    // Grid thumbnail failed: for a HEIC photo try the browser decoder once, otherwise show the placeholder.
+    function heicRetry(img, it, side) {
+      if (!img.dataset.heicTried && isHeicItem(it)) { img.dataset.heicTried = "1"; heicFallback(it, side).then(u => { img.src = u }).catch(() => img.replaceWith(el("span", "ph", "▢"))); return }
+      img.replaceWith(el("span", "ph", "▢"));
+    }
     const RW = { mode: "readwrite" }, blobs = new Map(); let root = null, files = null;
     let dbPromise;
     const idb = () => dbPromise || (dbPromise = new Promise((a, b) => { const r = indexedDB.open("stash", 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv") }; r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbPromise = null }; a(r.result) }; r.onerror = () => { dbPromise = null; b(r.error) } }));
@@ -2595,7 +2709,7 @@
         if (!blobs.has(n)) { const p = files.getFileHandle(n).then(h => h.getFile()).then(f => URL.createObjectURL(f)); p.catch(() => blobs.delete(n)); blobs.set(n, p) } return blobs.get(n)
       }
     };
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load() } }), { rootMargin: "1200px" });
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load() } }), { rootMargin: "2400px 0px" });
     const when = i => i.taken || i.added, fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
     const SCENE = '<svg viewBox="0 0 160 100" aria-hidden="true"><circle cx="112" cy="40" r="20" fill="#FFC93C"/><path d="M0 72q30-30 62-8t58-12q24-6 40 6v36H0z" fill="#7fb7b0"/><path d="M0 84q36-26 74-6t86-4v26H0z" fill="#5BB382"/></svg>';
     const toast = (m, ms = 3000) => { let t = $("#toast"); if (!t) { t = el("div"); t.id = "toast"; document.body.append(t) } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms) };
@@ -2688,7 +2802,7 @@
 
     function tile(it, list, i) {
       const b = el("button", "tile" + (sel && sel.has(it.id) ? " sel" : "")); b.setAttribute("aria-label", it.name); b.dataset.id = it.id;
-      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; im._load = () => U(it, 1).then(u => { im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))); io.observe(im); im.onerror = () => im.replaceWith(el("span", "ph", "▢")); b.append(im) } else b.append(el("span", "ph", "▶"));
+      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; im._load = () => U(it, 1).then(u => { im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))); io.observe(im); im.onerror = () => heicRetry(im, it, 480); b.append(im) } else b.append(el("span", "ph", "▶"));
       if (it.kind === "video") b.append(el("span", "vb", "▶")); if (it.fav) b.append(el("span", "hb", "♥"));
       if (sel) b.append(el("span", "tick", sel.has(it.id) ? "✓" : ""));
       b.onclick = e => {
@@ -2823,8 +2937,20 @@
       let e;
       if (it.kind === "video") { e = el("video"); e.playsInline = true; e.controls = true; e.preload = "metadata"; e.onended = () => { if (show) step(1) } }
       else { e = el("img"); e.decoding = "async"; e.alt = it.name; e.draggable = false }
+      const isHeic = /\.(heic|heif)$/i.test(it.name || "") || /^(heic|heif)$/i.test(it.ext || "");
+      if (e.tagName === "IMG") {
+        // Full photo first; if the browser cannot show it (for example a HEIC photo without the converter), show the preview and say why
+        e.addEventListener("error", async () => {
+          if (slide.dataset.idx !== String(idx) || e.dataset.fellBack) return;
+          e.dataset.fellBack = "1";
+          if (isHeicItem(it)) { try { e.src = await heicFallback(it, 0); return } catch (err) { /* fall through to the preview */ } }
+          try { e.src = await U(it, 1) } catch (err) { e.alt = "Photo could not be shown"; }
+          const note = el("div", "lbnote", isHeic ? "This HEIC photo can't be shown full size on this computer. Showing the preview. To fix it, install pillow-heif (see README, HEIC photos)." : "The full-size photo could not be shown. Showing the preview.");
+          slide.append(note);
+        });
+      }
       U(it).then(u => { if (e.isConnected) e.src = u }).catch(() => toast("Couldn't load this item"));
-      if (zoomLevel > 0) e.classList.add(`zl${zoomLevel}`);
+      if (e.tagName === "IMG") e.addEventListener("load", () => { if (slide.dataset.idx === String(idx) && imgZoom > 0) applyImgZoom(false) });
       slide.append(e);
     }
     // The three slides always hold the previous, current and next item, so the neighbours are ready before you move.
@@ -2848,6 +2974,7 @@
       t.addEventListener("transitionend", finish); setTimeout(() => finish(null), 420);
     }
     function roll(dir) {
+  resetImgZoom();
       const P = slideEl("prev"), C = slideEl("cur"), N = slideEl("next");
       if (dir > 0) { C.dataset.r = "prev"; N.dataset.r = "cur"; P.dataset.r = "next" }
       else { P.dataset.r = "cur"; C.dataset.r = "next"; N.dataset.r = "prev" }
@@ -2855,7 +2982,7 @@
       setTrack(0, false);
       layoutSlides(); updateLbUI();
     }
-    function openLb(list, i) { view = list; cur = i; setTrack(0, false); $("#lb").classList.add("open"); layoutSlides(); updateLbUI() }
+    function openLb(list, i) { view = list; cur = i; setTrack(0, false); resetImgZoom(); $("#lb").classList.add("open"); layoutSlides(); updateLbUI() }
     function paint() { if (!view.length) return closeLb(); layoutSlides(); updateLbUI() }
     function updateLbUI() {
       const it = view[cur]; if (!it) return;
@@ -2872,34 +2999,46 @@
     $("#ld").onclick = async () => { stopShow(); const it = view[cur]; if (await ask("Move this item to trash? You can restore it for 30 days.")) { closeLb(); await remove([it]) } };
     $("#li").onclick = async () => {
       stopShow(); const it = view[cur], d = new Date(when(it)), b = [el("p", "", d.toLocaleString()), el("p", "", `${it.kind === "video" ? "Video" : "Photo"} · ${fmt(it.size || 0)}${it.album ? " · " + it.album : ""}`), el("p", "", it.lat != null ? `${it.lat.toFixed(4)}, ${it.lng.toFixed(4)}` : "No location")];
-      const a = el("a", "link", "Download original"); a.download = it.name; U(it).then(u => { a.href = cfg.mode === "folder" ? u : u + "&dl=1" }); const btns = [["Close", null], [it.lat != null ? "Show on map" : "Add location", "loc"]];
-      b.push(a); const r = await modal(it.name, b, btns);
+      const btns = [["Close", null]];
+      if (isPhoneView()) btns.push(["Download full size", null, "", () => showFullRes(it)]);
+      else { const a = el("a", "link", "Download original"); a.download = it.name; Promise.resolve(U(it)).then(u => { a.href = cfg.mode === "folder" ? u : u + "&dl=1" }); b.push(a) }
+      btns.push([it.lat != null ? "Show on map" : "Add location", "loc"]);
+      const r = await modal(it.name, b, btns);
       if (r === "loc") { closeLb(); tab = "map"; if (it.lat != null) { render(); drawMap(it) } else { pick = it; render(); toast("Tap the map to place it", 4000) } }
     };
     // ---- Lightbox zoom buttons ----
     // Zoom buttons are disabled when already at the coarsest (grid) or finest (years) zoom level.
     const lbZoomIn = $( "#lbZoomIn" );
-    const lbZoomOut = $( "#lbZoomOut" );
-    lbZoomIn.onclick = () => { if ( zoomLevel <= 0 ) return; zoomLevel--; if ( zoomLevel === 0 ) zoomFocus = null; paint(); applyZoom(); };
-    lbZoomOut.onclick = () => { if ( zoomLevel >= 3 ) return; if ( zoomLevel === 1 ) zoomFocus = zoomFocus ? { y: zoomFocus.y } : null; if ( zoomLevel === 2 ) zoomFocus = null; zoomLevel++; paint(); applyZoom(); };
+const lbZoomOut = $( "#lbZoomOut" );
+// Viewer zoom is separate from the Photos grid zoom. Steps: 1x, 1.5x, 2x, 3x. Zoomed photos can be panned by dragging.
+const IMG_ZOOM=[1,1.5,2,3];
+let imgZoom=0,panX=0,panY=0;
+function applyImgZoom(animate=true){
+  const slide=slideEl("cur");if(!slide)return;
+  const el=slide.querySelector("img,video");if(!el)return;
+  const s=IMG_ZOOM[imgZoom],W=window.innerWidth,H=window.innerHeight;
+  // the photo is shown "contained" in the screen; limit panning to the part of the photo that is outside the screen
+  const nw=el.naturalWidth||el.videoWidth||W,nh=el.naturalHeight||el.videoHeight||H,ar=nw/nh;
+  const fw=Math.min(W,H*ar),fh=Math.min(H,W/ar);
+  const maxX=Math.max(0,(fw*s-W)/2),maxY=Math.max(0,(fh*s-H)/2);
+  panX=Math.max(-maxX,Math.min(maxX,panX));panY=Math.max(-maxY,Math.min(maxY,panY));
+  el.style.transition=animate?"transform .2s ease":"none";
+  el.style.transform=s>1?`translate3d(${panX}px,${panY}px,0) scale(${s})`:"";
+  el.style.cursor=s>1?"grab":"";
+  lbZoomIn.disabled=imgZoom>=IMG_ZOOM.length-1;lbZoomOut.disabled=imgZoom<=0;
+}
+function resetImgZoom(){imgZoom=0;panX=0;panY=0;for(const s of document.querySelectorAll("#track .slide")){const el=s.querySelector("img,video");if(el){el.style.transform="";el.style.cursor=""}}applyImgZoom()}
+lbZoomIn.onclick=()=>{if(imgZoom<IMG_ZOOM.length-1){imgZoom++;applyImgZoom()}};
+lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}applyImgZoom()}};
 
-    function applyZoom() {
-      const slide = slideEl("cur");
-      const img = slide.querySelector("img");
-      const vid = slide.querySelector("video");
-      const el = img || vid;
-      if (!el) return;
-      el.className = el.className.replace(/\bzl\d\b/g, "");
-      if (zoomLevel > 0) el.classList.add(`zl${zoomLevel}`);
-    }
-
-    // Swipe: the whole track follows your finger, so the neighbour slides in as you drag. On release it finishes or snaps back.
+// Swipe: the whole track follows your finger, so the neighbour slides in as you drag. On release it finishes or snaps back.
     let drag = null;
     const trackEl = $("#track");
-    trackEl.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, dx: 0, t: performance.now(), lock: null, id: e.pointerId } });
+    trackEl.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, dx: 0, t: performance.now(), lock: null, id: e.pointerId, pan: imgZoom>0, px: panX, py: panY } });
     trackEl.addEventListener("pointermove", e => {
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (drag.pan) { panX = drag.px + dx; panY = drag.py + dy; applyImgZoom(false); e.preventDefault(); return; }
       if (!drag.lock && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) drag.lock = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
       if (drag.lock === "h") { drag.dx = dx; setTrack(dx, false); e.preventDefault() }
     });
@@ -2910,8 +3049,6 @@
         const W = window.innerWidth, dt = Math.max(1, performance.now() - d.t), v = d.dx / dt;
         const commit = view.length > 1 && (Math.abs(d.dx) > W * .22 || Math.abs(v) > .5);
         settle(commit ? (d.dx < 0 ? 1 : -1) : 0);
-      } else if (!d.lock && e && e.type === "pointerup" && !e.target.closest("button,video")) {
-        $("#lb").classList.toggle("ui-off");
       }
     };
     trackEl.addEventListener("pointerup", endDrag);
@@ -3029,9 +3166,29 @@
       } else if (choice === "remote") {
         await showRemote();
       } else if (choice === "invite") {
-        try { const r = await fetch("/api/household/invitations", { method: "POST", credentials: "same-origin" }); if (!r.ok) { toast((await r.text()) || "Could not create invitation", 6000); return } const d = await r.json(); const link = d.url || (location.origin + "/?invite=" + encodeURIComponent(d.code)), copy = el("button", "link", "Copy invitation link"), qr = el("img"); qr.alt = "QR code for one-time household invitation"; qr.style.cssText = "display:block;width:240px;height:240px;max-width:100%;margin:12px auto;background:white;padding:10px;border-radius:12px"; qr.src = "/api/household/invitation-qr?code=" + encodeURIComponent(d.code); copy.onclick = () => navigator.clipboard ? navigator.clipboard.writeText(link).then(() => toast("Invitation link copied")).catch(() => toast("Copy unavailable; select the link manually")) : toast("Copy unavailable; select the link manually"); await modal("Household invitation", [qr, el("p", "", link), el("p", "", "Admin-generated invitation. Expires in five minutes and can be used once. Only administrators can create invitations."), copy], [["Close", null]]) } catch (e) { toast("Could not create invitation") }
+        await issueInvite();
       } else if (choice === "logout") { if (cfg.mode === "household") await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); LS.removeItem("stash.cfg"); location.reload() }
     };
+    // Household invitation. The link uses the address this PC is reachable on; when a different address is needed,
+    // the admin picks it from the list and a new invitation (link and QR code) is made for that address.
+    async function issueInvite(address) {
+      try {
+        const r = await fetch("/api/household/invitations", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(address ? { address } : {}) });
+        if (!r.ok) { toast((await r.text()) || "Could not create invitation", 6000); return }
+        const d = await r.json();
+        const link = d.url || (location.origin + "/?invite=" + encodeURIComponent(d.code));
+        const copy = el("button", "link", "Copy invitation link"), qr = el("img");
+        qr.alt = "QR code for one-time household invitation";
+        qr.style.cssText = "display:block;width:240px;height:240px;max-width:100%;margin:12px auto;background:white;padding:10px;border-radius:12px";
+        qr.src = "/api/household/invitation-qr?code=" + encodeURIComponent(d.code);
+        copy.onclick = () => navigator.clipboard ? navigator.clipboard.writeText(link).then(() => toast("Invitation link copied")).catch(() => toast("Copy unavailable; select the link manually")) : toast("Copy unavailable; select the link manually");
+        const list = d.addresses || [];
+        const picks = list.length > 1 ? list.map(x => [x.address + (x.base === d.base ? "  (current)" : ""), null, "", () => issueInvite(x.address)]) : [];
+        const body = [qr, el("p", "", link), el("p", "", "Admin-generated invitation. Expires in five minutes and can be used once. Only administrators can create invitations."), copy];
+        if (picks.length) body.push(el("p", "", "Phone cannot open the link? Pick the address your phone is on, then scan the new code:"));
+        await modal("Household invitation", body, [["Close", null], ...picks]);
+      } catch (e) { toast("Could not create invitation") }
+    }
     // ---- upload (EXIF location/date, thumbnails, then PUT to the drive)
     async function exif(f) { const o = {}; try { if (!window.exifr) return o; const g = await exifr.gps(f); if (g && g.latitude != null) { o.lat = g.latitude; o.lng = g.longitude } const t = await exifr.parse(f, ["DateTimeOriginal"]); if (t && t.DateTimeOriginal) o.taken = +new Date(t.DateTimeOriginal) } catch (e) { } return o }
     // Seeks to a time and waits until the frame is ready (with a timeout so a bad file can't hang the upload).
@@ -3043,6 +3200,18 @@
       const fractions = [.1, .3, .5, .7, .9]; let best = { t: 0, l: -1 }, last = -1;
       for (const f of fractions) { const t = Math.max(0, d * f); await seekTo(v, t); last = t; const l = frameLuma(v); if (l > best.l) best = { t, l }; if (l >= 28) return }
       if (last !== best.t) await seekTo(v, best.t);
+    }
+    // HEIC/HEIF photos: where the browser can decode them (iPhone Safari), make a full-resolution, high-quality JPEG for the viewer.
+    // Nothing needs installing on the PC: the PC simply receives a JPEG it can show. Returns null if this browser cannot decode HEIC.
+    const isHeicFile = f => /heic|heif/i.test(f.type || "") || /\.(heic|heif)$/i.test(f.name || "");
+    async function heicFullJpeg(f) {
+      const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+      const k = Math.min(1, 8192 / Math.max(bmp.width, bmp.height));
+      const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      cv.getContext("2d").drawImage(bmp, 0, 0, w, h);
+      if (bmp.close) bmp.close();
+      return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error("Could not make a JPEG")), "image/jpeg", 0.93));
     }
     async function thumb(f, video) {
       let src, w, h, url, bitmap;
@@ -3068,6 +3237,7 @@
       const mb = n => (n / 1048576).toFixed(1) + " MB";
       $("#uploadTitle").textContent = state.finished ? (state.failed ? "Sync finished with errors" : "Library backup complete") : state.preparing ? "Preparing your library…" : "Backing up your photos";
       $("#uploadDetail").textContent = state.finished ? `${state.saved} saved${state.skipped ? ` · ${state.skipped} already present` : ""}${state.failed ? ` · ${state.failed} need retry` : ""}` : `${state.active || "Adding files to the upload queue"} · ${mb(Math.min(state.sentBytes, state.totalBytes))} / ${mb(state.totalBytes)}`;
+      if (!state.finished && !state.preparing) { const ts = transferStats(state); $("#uploadDetail").textContent += ` · ${ts.rate > 0 ? (ts.rate / 1048576).toFixed(1) + " MB/s" : "measuring speed…"}${ts.rate > 0 && ts.left > 0 ? " · " + fmtEta(ts.left / ts.rate) + " left" : ""}` }
       $("#uploadFill").style.width = percent + "%";
       $("#uploadCount").textContent = `${done.toLocaleString()} of ${state.total.toLocaleString()} completed`;
       $("#uploadRemaining").textContent = `${Math.max(0, state.total - done).toLocaleString()} remaining`;
@@ -3087,8 +3257,45 @@
       importReview = { files: [] }; importFilter = "all";
       const c = $("#card"); c.textContent = ""; c.className = "import-dialog"; c.append(el("h2", "", "Import photos and videos"), el("div", "modal-body"), el("div", "acts")); $("#dlg").classList.add("open"); renderImportDialog();
     }
+    // Small previews (240 px) only for the rows on screen, one at a time, so a large selection stays light on old phones.
+    let previewObserver = null; const previewQueue = []; let previewBusy = false;
+    function queuePreview(x) { if (!x.previewUrl && x.thumbEl && !previewQueue.includes(x)) { previewQueue.push(x); runPreviews() } }
+    async function runPreviews() {
+      if (previewBusy) return; previewBusy = true;
+      try {
+        while (previewQueue.length) {
+          const x = previewQueue.shift();
+          if (x.previewUrl || !x.thumbEl) continue;
+          try {
+            x.previewUrl = await makePreview(x.file);
+            if (x.thumbEl && x.thumbEl.isConnected) { const img = el("img", "import-thumb"); img.src = x.previewUrl; img.alt = ""; x.thumbEl.replaceWith(img); x.thumbEl = null }
+          } catch (e) { /* keep the placeholder */ }
+          await new Promise(r => setTimeout(r, 15));
+        }
+      } finally { previewBusy = false }
+    }
+    async function makePreview(file) {
+      const side = 240;
+      let source, w, h, url = null;
+      try { const bmp = await createImageBitmap(file, { resizeWidth: side, resizeQuality: "low" }); source = bmp; w = bmp.width; h = bmp.height }
+      catch (e) {
+        // Older Safari: decode one image at a time and release it straight away.
+        url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode(); source = img; w = img.naturalWidth; h = img.naturalHeight;
+      }
+      try {
+        const k = Math.min(1, side / Math.max(w, h)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+        c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+        const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("preview")), "image/jpeg", 0.8));
+        return URL.createObjectURL(blob);
+      } finally { if (source.close) source.close(); if (url) URL.revokeObjectURL(url) }
+    }
     function renderImportDialog() {
       if (!importReview) return;
+      if (previewObserver) previewObserver.disconnect();
+      previewObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) if (entry.isIntersecting) { previewObserver.unobserve(entry.target); const x = (importReview?.files || []).find(f => f.thumbEl === entry.target); if (x) queuePreview(x) }
+      }, { root: null, rootMargin: "200px 0px" });
       const c = $("#card"), body = c.querySelector(".modal-body"), footer = c.querySelector(".acts"); body.textContent = "";
       const files = importReview.files || [];
       if (!files.length) {
@@ -3108,7 +3315,7 @@
       body.append(el("p", "", `${selected.length.toLocaleString()} selected · ${(selectedBytes / 1048576).toFixed(1)} MB · compared against the household master library`));
       const list = el("div", "import-list"), visible = files.filter(x => importFilter === "all" || x.status === importFilter);
       if (!visible.length) list.append(el("div", "import-empty", "No files in this category."));
-      else { const frag = document.createDocumentFragment(); for (const x of visible) { const row = el("label", "import-row"), check = el("input"); check.type = "checkbox"; check.checked = x.selected; check.onchange = () => { x.selected = check.checked; importReview.confirmDuplicates = false; renderImportDialog() }; const info = el("div", "import-info"), name = el("div", "import-name", x.file.name), meta = el("div", "import-meta", `${(x.file.size / 1048576).toFixed(2)} MB · ${x.file.type || "Media file"}`); info.append(name, meta); if (x.previewUrl) { const thumb = el("img", "import-thumb"); thumb.src = x.previewUrl; thumb.alt = ""; row.append(check, thumb, info) } else { const thumb = el("span", "import-thumb import-video", x.file.type.startsWith("video/") ? "VIDEO" : "FILE"); row.append(check, thumb, info) } const status = el("span", "import-status " + x.status, x.status === "new" ? "NEW" : "ALREADY IN MASTER"); row.append(status); frag.append(row) } list.append(frag) } body.append(list);
+      else { const frag = document.createDocumentFragment(); for (const x of visible) { const row = el("label", "import-row"), check = el("input"); check.type = "checkbox"; check.checked = x.selected; check.onchange = () => { x.selected = check.checked; importReview.confirmDuplicates = false; renderImportDialog() }; const info = el("div", "import-info"), name = el("div", "import-name", x.file.name), meta = el("div", "import-meta", `${(x.file.size / 1048576).toFixed(2)} MB · ${x.file.type || "Media file"}`); info.append(name, meta); if (x.previewUrl) { const thumb = el("img", "import-thumb"); thumb.src = x.previewUrl; thumb.alt = ""; row.append(check, thumb, info) } else { const thumb = el("span", "import-thumb import-video", x.file.type.startsWith("video/") ? "VIDEO" : "FILE"); x.thumbEl = thumb; if (x.file.type.startsWith("image/")) previewObserver?.observe(thumb); row.append(check, thumb, info) } const status = el("span", "import-status " + x.status, x.status === "new" ? "NEW" : "ALREADY IN MASTER"); row.append(status); frag.append(row) } list.append(frag) } body.append(list);
       body.append(el("p", "import-footnote", "BlocStash can only inspect files you select in your device's photo/file picker. It cannot scan unselected items in your Photos library. Matching is case-insensitive filename-only. BlocStash does not compare file contents, so two different files with the same name are treated as potential duplicates."));
       footer.textContent = "";
       const addMore = el("button", "link", "Choose more photos"); addMore.onclick = chooseDevicePhotos;
@@ -3120,7 +3327,7 @@
       const incoming = Array.from(fileList || []).filter(f => f && (f.type.startsWith("image/") || f.type.startsWith("video/"))); if (!incoming.length) return;
       const priorFiles = importReview?.files || [], priorByKey = new Map(priorFiles.map(x => [fileKey(x.file), x])), priorSelected = new Map(priorFiles.map(x => [fileKey(x.file), x.selected])), prior = priorFiles.map(x => x.file), unique = new Map([...prior, ...incoming].map(f => [fileKey(f), f])), selected = [...unique.values()];
       let matches = []; try { const r = await fetch("/api/household/import-check", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: selected.map(f => f.name) }) }); if (!r.ok) throw new Error(`Master library check failed (${r.status})`); const data = await r.json(); matches = Array.isArray(data.matches) ? data.matches : [] } catch (e) { toast("Could not compare with the household master library. Try again when connected.", 5000); return }
-      importReview = { files: selected.map((file, i) => { const status = matches[i] ? "duplicate" : "new", key = fileKey(file), old = priorByKey.get(key); return { file, status, selected: priorSelected.has(key) ? priorSelected.get(key) : status === "new", previewUrl: old?.previewUrl || (file.type.startsWith("image/") ? URL.createObjectURL(file) : null) } }) };
+      importReview = { files: selected.map((file, i) => { const status = matches[i] ? "duplicate" : "new", key = fileKey(file), old = priorByKey.get(key); return { file, status, selected: priorSelected.has(key) ? priorSelected.get(key) : status === "new", previewUrl: old?.previewUrl || null } }) };
       importFilter = "all"; const c = $("#card"); c.textContent = ""; c.className = "import-dialog"; c.append(el("h2", "", "Import photos and videos"), el("div", "modal-body"), el("div", "acts")); $("#dlg").classList.add("open"); renderImportDialog();
     }
     $("#file").addEventListener("change", e => { const picker = e.currentTarget, files = Array.from(picker.files || []); picker.value = ""; reviewSelectedFiles(files) });
@@ -3231,9 +3438,38 @@
       const key = file.name.trim().toLowerCase();
       return idx.items.find(item => typeof item.name === "string" && item.name.trim().toLowerCase() === key && (typeof item.size !== "number" || item.size === file.size)) || null;
     }
+    // Import saves are batched: the library index and the sync queue are written at most every 10 seconds,
+    // and at once when the import pauses, finishes, or the page is hidden. The index is always written first,
+    // so a queue entry never claims a photo the library does not have.
+    let importDirty = false, importTimer = null, importManifest = null;
+    function markImportDirty() { importDirty = true; if (!importTimer) importTimer = setTimeout(() => flushImport().catch(() => { }), 10000) }
+    async function flushImport() {
+      clearTimeout(importTimer); importTimer = null;
+      if (!importDirty) return;
+      importDirty = false;
+      try { await flushSave(); if (importManifest) await writeSyncQueue(importManifest) } catch (e) { importDirty = true; throw e }
+    }
+    window.addEventListener("pagehide", () => { flushImport().catch(() => { }) });
+    // Transfer rate and time left, from the bytes sent in the last 15 seconds.
+    const uploadRate = { samples: [] };
+    function transferStats(state) {
+      const now = Date.now(), s = uploadRate.samples;
+      if (s.length && state.sentBytes < s[s.length - 1].b) s.length = 0;
+      s.push({ t: now, b: state.sentBytes });
+      while (s.length > 2 && now - s[0].t > 15000) s.shift();
+      const first = s[0], last = s[s.length - 1], dt = (last.t - first.t) / 1000;
+      const rate = dt >= 2 ? (last.b - first.b) / dt : 0;
+      const left = importManifest ? importManifest.files.filter(x => x.status !== "done").reduce((n, x) => n + x.size, 0) : Math.max(0, state.totalBytes - state.sentBytes);
+      return { rate, left };
+    }
+    function fmtEta(sec) {
+      if (sec < 60) return "under a minute";
+      const m = Math.round(sec / 60);
+      return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+    }
     async function persistUploadedItem(item) {
       idx.items.push(item);
-      await flushSave();
+      markImportDirty();
     }
     // A browser file picker does not grant a PWA a permanent handle to the phone's Photos library.
     // Persist the manifest and completed keys; on a later visit the user reselects the same photos,
@@ -3287,9 +3523,8 @@
       const prepared = [];
       for (let i = 0; i < available.length; i++) {
         const { entry, file } = available[i];
-        const ex = (file.type || "").startsWith("image/") ? await exif(file) : {};
-        prepared.push({ entry, file, ex, taken: ex.taken || file.lastModified || 0 });
-        if (i % 8 === 7) { uploadState.active = `Reading dates · ${i + 1} of ${available.length}`; updateUploadProgress(uploadState); await new Promise(r => setTimeout(r, 0)) }
+        prepared.push({ entry, file, ex: {}, taken: file.lastModified || 0 });
+        if (i % 4 === 3) { uploadState.active = `Reading dates · ${i + 1} of ${available.length}`; updateUploadProgress(uploadState); await new Promise(r => setTimeout(r, 25)) }
       }
       prepared.sort((a, b) => a.taken - b.taken || a.file.name.localeCompare(b.file.name));
       // Detect existing filename+size matches. Preserve the existing user choice: skip or keep both.
@@ -3312,31 +3547,35 @@
       }
       await writeSyncQueue(manifest);
       uploadState.preparing = false; uploadState.active = "Starting oldest-first upload…"; updateUploadProgress(uploadState);
+      importManifest = manifest;
       let next = 0;
       const worker = async () => {
         while (true) {
-          if (run.cancelled) return; const i = next++; if (i >= queue.length) return; const { entry, f, ex, taken } = (() => { const x = queue[i]; return { entry: x.entry, f: x.file, ex: x.ex, taken: x.taken } })(); let originalName = null, thumbName = null, accounted = 0;
-          const kind = (f.type || "").startsWith("video") ? "video" : "image", id = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).toLowerCase(), ext = ((f.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5)) || "bin";
-          uploadState.active = f.name; entry.started = true; await writeSyncQueue(manifest); updateUploadProgress(uploadState);
+          if (run.cancelled) return; const i = next++; if (i >= queue.length) return; let { entry, f, ex, taken } = (() => { const x = queue[i]; return { entry: x.entry, f: x.file, ex: x.ex, taken: x.taken } })(); let originalName = null, thumbName = null, accounted = 0;
+          let kind = (f.type || "").startsWith("video") ? "video" : "image", id = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).toLowerCase(), ext = ((f.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5)) || "bin";
+          uploadState.active = f.name; entry.started = true; markImportDirty(); updateUploadProgress(uploadState);
           try {
+            if ((f.type || "").startsWith("image/")) { const exNow = await exif(f); ex = exNow; if (exNow.taken) taken = exNow.taken }
             originalName = `o_${id}.${ext}`; thumbName = `t_${id}.jpg`;
-            await D.put(originalName, f, f.type || "application/octet-stream", loaded => { const delta = Math.max(0, loaded - accounted); accounted = loaded; uploadState.sentBytes += delta; updateUploadProgress(uploadState) }, { original: f.name, taken });
+            let upFile = f;
+            await D.put(originalName, upFile, upFile.type || "application/octet-stream", loaded => { const delta = Math.max(0, loaded - accounted); accounted = loaded; uploadState.sentBytes += delta; updateUploadProgress(uploadState) }, { original: f.name, taken });
             const tb = await thumb(f, kind === "video").catch(() => null); if (tb) await D.put(thumbName, tb, "image/jpeg", null, { original: `.${thumbName}`, taken });
-            const item = { id, name: f.name, kind, ext, size: f.size, taken, lat: ex.lat, lng: ex.lng, th: !!tb, album, added: Date.now() };
+            const item = { id, name: f.name, kind, ext, size: upFile.size, taken, lat: ex.lat, lng: ex.lng, th: !!tb, album, added: Date.now() };
             await persistUploadedItem(item);
-            entry.status = "done"; entry.completedAt = Date.now(); await writeSyncQueue(manifest); uploadState.saved++;
+            entry.status = "done"; entry.completedAt = Date.now(); markImportDirty(); uploadState.saved++;
           } catch (err) {
             if (run.cancelled) return;
             uploadState.failed++; entry.status = "pending"; entry.error = String(err?.message || err).slice(0, 180);
             if (originalName) await D.del(originalName).catch(() => { }); if (thumbName) await D.del(thumbName).catch(() => { });
             if (accounted < f.size) { uploadState.sentBytes += f.size - accounted; accounted = f.size }
-            await writeSyncQueue(manifest);
+            markImportDirty();
           }
           updateUploadProgress(uploadState);
         }
       };
-      // Three bounded workers preserve the existing throughput and minimise memory pressure.
-      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+      // One upload at a time: keeps the phone cool and the connection free for the transfer.
+      await Promise.all(Array.from({ length: Math.min(1, queue.length) }, worker));
+      await flushImport().catch(() => { });
       if (run.cancelled) return;
       const pending = manifest.files.filter(x => x.status !== "done").length;
       uploadState.total = manifest.files.length; uploadState.totalBytes = manifest.files.reduce((n, x) => n + x.size, 0); uploadState.finished = pending === 0; uploadState.active = pending ? `${pending.toLocaleString()} files still need attention` : "";
@@ -3405,7 +3644,7 @@
       readSyncQueue().then(q => { if (q?.files?.some(x => x.status !== "done")) { const done = q.files.filter(x => x.status === "done").length, skipped = q.files.filter(x => x.status === "done" && x.skipped).length, pending = q.files.length - done; uploadState = { total: q.files.length, totalBytes: q.files.reduce((n, x) => n + x.size, 0), sentBytes: 0, saved: done - skipped, failed: 0, skipped, active: `${pending.toLocaleString()} files waiting — select the same photos to resume`, finished: false, preparing: false, paused: true }; uploadHidden = false; updateUploadProgress(uploadState) } }).catch(() => { });
     }
     $("#fn").hidden = true;
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (cfg) flushSave().catch(() => { }) } else if (cfg && !sel) load().then(render).catch(() => { }) });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (cfg) { flushImport().catch(() => { }); flushSave().catch(() => { }) } } else if (cfg && !sel) load().then(render).catch(() => { }) });
     window.addEventListener("pagehide", () => { if (st) clearTimeout(st); if (cfg) D.saveIdx().catch(() => { }) });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
     // Scanning the PC's QR code opens http://<pc>:8787/#t=TOKEN: pair automatically, then clear the token from the address bar.
