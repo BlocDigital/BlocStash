@@ -1,6 +1,6 @@
 # BlocStash Household Edition
 
-BlocStash is a local-first household photo and video library. One computer — a [Windows](https://www.microsoft.com/windows) PC, or a [Chromebook](https://www.google.com/chromebook/)/[Linux](https://www.linux.org/) machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
+BlocStash is a local-first household photo and video library. One computer — a Windows PC, or a Chromebook or Linux machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
 
 ## v4.1.6 update
 
