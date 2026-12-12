@@ -749,8 +749,16 @@
     #uploadPanel .updetail {
       font-size: 13px;
       color: var(--mut);
-      margin-top: 3px;
-      overflow-wrap: anywhere
+      margin-top: 3px
+    }
+    /* Each line has a fixed height and never wraps, so a change in one line does not move the others. */
+    #uploadPanel .upline {
+      height: 18px;
+      line-height: 18px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums
     }
 
     #uploadPanel .uptrack {
@@ -2505,7 +2513,12 @@
             </svg></span><span id="uploadTitle">Preparing your photos…</span></div><button id="uploadHide"
           type="button">Hide</button>
       </div>
-      <div class="updetail" id="uploadDetail">Preparing your photo library for backup.</div>
+      <div class="updetail" id="uploadDetail">
+        <div class="upline" id="uploadName">Preparing your photo library for backup.</div>
+        <div class="upline" id="uploadBytes"></div>
+        <div class="upline" id="uploadRate"></div>
+        <div class="upline" id="uploadEta"></div>
+      </div>
       <div class="uptrack">
         <div class="upfill" id="uploadFill"></div>
       </div>
@@ -2575,7 +2588,7 @@
     const LS = localStorage, TABS = [["photos", "Photos", "<rect x='3' y='3' width='18' height='18' rx='3'/><circle cx='9' cy='9' r='2'/><path d='M21 16l-5-5-9 9'/>"], ["map", "Map", "<path d='M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z'/><circle cx='12' cy='10' r='2.5'/>"], ["albums", "Albums", "<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M6 4h12'/>"], ["fav", "Favorites", "<path d='M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z'/>"]];
     let cfg = JSON.parse(LS.getItem("stash.cfg") || "null"), idx = { items: [] }, tab = "photos", album = "", q = "", sel = null, selectionAnchor = null, view = [], cur = 0, show = null, map = null, cluster = null, pick = null, fitted = false, st, tt;
     const api = p => cfg.url + "/api/" + p, H = () => ({ Authorization: "Bearer " + cfg.token });
-    const nm = (i, t) => t && i.th ? `t_${i.id}.jpg` : `o_${i.id}.${i.ext}`, U = (i, t) => D.url(nm(i, t));
+    const nm = (i, t) => t === 2 ? `s_${i.id}.jpg` : t && i.th ? `t_${i.id}.jpg` : `o_${i.id}.${i.ext}`, U = (i, t) => D.url(nm(i, t));
     // ---- HEIC photos on a computer without the Python converter: decoded in the browser with the bundled libheif decoder (public/vendor/libheif). ----
     const isHeicItem = it => /\.(heic|heif)$/i.test(it.name || "") || /^(heic|heif)$/i.test(it.ext || "");
     let heifReady = null, heifChain = Promise.resolve();
@@ -2709,7 +2722,17 @@
         if (!blobs.has(n)) { const p = files.getFileHandle(n).then(h => h.getFile()).then(f => URL.createObjectURL(f)); p.catch(() => blobs.delete(n)); blobs.set(n, p) } return blobs.get(n)
       }
     };
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._load() } }), { rootMargin: "2400px 0px" });
+    // Tiles near the screen load their thumbnail; a tile that scrolls well away drops its image so the memory is freed.
+    // Images load within 700 px of the screen and stay loaded; only images more than 3000 px away are released,
+    // so scrolling back does not re-request thumbnails that are still in memory.
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      const im = e.target;
+      if (e.isIntersecting && !im._shown) { im._shown = true; im._load() }
+    }), { rootMargin: "700px 0px" });
+    const far = new IntersectionObserver(es => es.forEach(e => {
+      const im = e.target;
+      if (!e.isIntersecting && im._shown) { im._shown = false; im._token = (im._token || 0) + 1; im.removeAttribute("src") }
+    }), { rootMargin: "3000px 0px" });
     const when = i => i.taken || i.added, fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
     const SCENE = '<svg viewBox="0 0 160 100" aria-hidden="true"><circle cx="112" cy="40" r="20" fill="#FFC93C"/><path d="M0 72q30-30 62-8t58-12q24-6 40 6v36H0z" fill="#7fb7b0"/><path d="M0 84q36-26 74-6t86-4v26H0z" fill="#5BB382"/></svg>';
     const toast = (m, ms = 3000) => { let t = $("#toast"); if (!t) { t = el("div"); t.id = "toast"; document.body.append(t) } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms) };
@@ -2802,7 +2825,10 @@
 
     function tile(it, list, i) {
       const b = el("button", "tile" + (sel && sel.has(it.id) ? " sel" : "")); b.setAttribute("aria-label", it.name); b.dataset.id = it.id;
-      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; im._load = () => U(it, 1).then(u => { im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))); io.observe(im); im.onerror = () => heicRetry(im, it, 480); b.append(im) } else b.append(el("span", "ph", "▶"));
+      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; im._load = () => { const t = im._token = (im._token || 0) + 1; im._lvl = 2; return U(it, 2).then(u => { if (im._token === t && im._shown) im.src = u }).catch(() => { if (im._token === t) im.replaceWith(el("span", "ph", "▢")) }) };
+        // If the 240 px thumbnail is missing, try the 480 px one (only for items that have it); then the browser decode fallback.
+        im.onerror = () => { if (im._lvl === 2 && it.th) { im._lvl = 1; U(it, 1).then(u => { if (im._shown) im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))) } else heicRetry(im, it, 240) };
+        io.observe(im); far.observe(im); b.append(im) } else b.append(el("span", "ph", "▶"));
       if (it.kind === "video") b.append(el("span", "vb", "▶")); if (it.fav) b.append(el("span", "hb", "♥"));
       if (sel) b.append(el("span", "tick", sel.has(it.id) ? "✓" : ""));
       b.onclick = e => {
@@ -2879,13 +2905,19 @@
     });
     const pinchEnd = e => { if (!pinchPts.delete(e.pointerId)) return; if (pinchPts.size < 2) pinchBase = 0; if (!pinchPts.size && pinched) { pinched = false; setTimeout(() => { suppressTileClick = false }, 350) } };
     document.addEventListener("pointerup", pinchEnd); document.addEventListener("pointercancel", pinchEnd);
+    // Month headings are formatted once per month, not once per photo.
+    const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }), monthLabels = new Map();
+    function monthLabel(t) { const d = new Date(t), k = d.getFullYear() * 12 + d.getMonth(); let v = monthLabels.get(k); if (v === undefined) { v = monthFormat.format(d); monthLabels.set(k, v) } return v }
+    let gridToken = 0;
     function grid(list) {
-      if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); io.disconnect(); m.textContent = ""; view = list;
+      if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); io.disconnect(); far.disconnect(); m.textContent = ""; view = list; const token = ++gridToken;
       if (!list.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", tab === "fav" ? "No favorites yet" : q || album ? "Nothing found" : "No moments yet"), tab === "fav" ? "Tap the heart on a photo you love." : q || album ? "Try a different search." : "Tap the camera to add your first photos."); m.append(e); return }
-      let key = "", g; list.forEach((it, i) => {
-        const k = new Date(when(it)).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-        if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid"); m.append(g) } g.append(tile(it, list, i))
-      })
+      // The first screenful is built at once; the rest follow in small batches so thumbnails can start loading straight away.
+      let key = "", g, next = 0;
+      const build = limit => { for (; next < list.length && next < limit; next++) { const it = list[next], k = monthLabel(when(it)); if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid"); m.append(g) } g.append(tile(it, list, next)) } };
+      build(160);
+      const more = () => { if (token !== gridToken) return; build(next + 400); if (next < list.length) setTimeout(more, 0) };
+      if (next < list.length) setTimeout(more, 0);
     }
     function albums() {
       const m = $("#main"); m.textContent = ""; const ns = albumNames();
@@ -3236,12 +3268,20 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
       const done = state.saved + state.skipped, percent = state.total ? Math.min(100, Math.round(done / state.total * 100)) : 0;
       const mb = n => (n / 1048576).toFixed(1) + " MB";
       $("#uploadTitle").textContent = state.finished ? (state.failed ? "Sync finished with errors" : "Library backup complete") : state.preparing ? "Preparing your library…" : "Backing up your photos";
-      $("#uploadDetail").textContent = state.finished ? `${state.saved} saved${state.skipped ? ` · ${state.skipped} already present` : ""}${state.failed ? ` · ${state.failed} need retry` : ""}` : `${state.active || "Adding files to the upload queue"} · ${mb(Math.min(state.sentBytes, state.totalBytes))} / ${mb(state.totalBytes)}`;
-      if (!state.finished && !state.preparing) { const ts = transferStats(state); $("#uploadDetail").textContent += ` · ${ts.rate > 0 ? (ts.rate / 1048576).toFixed(1) + " MB/s" : "measuring speed…"}${ts.rate > 0 && ts.left > 0 ? " · " + fmtEta(ts.left / ts.rate) + " left" : ""}` }
+      const rowName = $("#uploadName"), rowBytes = $("#uploadBytes"), rowRate = $("#uploadRate"), rowEta = $("#uploadEta");
+      if (state.finished) {
+        rowName.textContent = `${state.saved} saved${state.skipped ? ` · ${state.skipped} already present` : ""}${state.failed ? ` · ${state.failed} need retry` : ""}`;
+        rowBytes.textContent = ""; rowRate.textContent = ""; rowEta.textContent = "";
+      } else {
+        rowName.textContent = state.preparing ? (state.active || "Adding files to the upload queue") : (state.active || "Waiting for next file");
+        rowBytes.textContent = `${mb(Math.min(state.sentBytes, state.totalBytes))} / ${mb(state.totalBytes)}`;
+        if (state.preparing) { rowRate.textContent = ""; rowEta.textContent = "" }
+        else { const ts = transferStats(state); rowRate.textContent = ts.rate > 0 ? `${(ts.rate / 1048576).toFixed(1)} MB/s` : "Measuring speed…"; rowEta.textContent = ts.rate > 0 && ts.left > 0 ? `${fmtEta(ts.left / ts.rate)} left` : "" }
+      }
       $("#uploadFill").style.width = percent + "%";
       $("#uploadCount").textContent = `${done.toLocaleString()} of ${state.total.toLocaleString()} completed`;
       $("#uploadRemaining").textContent = `${Math.max(0, state.total - done).toLocaleString()} remaining`;
-      $("#uploadFoot").textContent = state.finished ? "Your library has been updated." : `Oldest first · ${state.active || "Waiting for next file"}`;
+      $("#uploadFoot").textContent = state.finished ? "Your library has been updated." : ""; $("#uploadFoot").hidden = !state.finished;
       $("#uploadPanel").hidden = uploadHidden;
       $("#uploadPanel").classList.toggle("paused", !!(state.finished || state.paused));
       $("#uploadResume").hidden = !state.paused || state.finished;
