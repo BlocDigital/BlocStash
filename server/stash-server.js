@@ -399,6 +399,19 @@ async function householdApi(req,res,url) {
       const name=url.searchParams.get('name');
       if(!name||!NAME.test(name)) return send(res,400,'invalid media name');
       const visible=(method==='GET'||method==='HEAD')?visibleFor(user.id):new Set(visibleFor(user.id));
+      if(name.startsWith('s_')&&(method==='GET'||method==='HEAD')){
+        const id=name.slice(2,name.lastIndexOf('.'));
+        const it=findItemById(id);
+        if(!it||!it.ext||!visible.has(`o_${id}.${it.ext}`)) return send(res,404,'not found');
+        const dir=path.dirname(relativeMediaPath(`o_${id}.${it.ext}`)), small=path.join(mediaDir(),dir,name);
+        if(!(await fsp.stat(small).then(()=>true,()=>false))){
+          if(smallFailed.has(small)) return send(res,404,'thumbnail not available');
+          try{ await makeSmallThumb(it,small,dir) }catch(e){ return send(res,e.code==='HEIC_UNAVAILABLE'?501:404,e.message) }
+        }
+        const st=await fsp.stat(small).catch(()=>null); if(!st) return send(res,404,'not found');
+        res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':st.size,'Cache-Control':'private, max-age=2592000'});
+        return method==='HEAD'?res.end():fs.createReadStream(small).pipe(res);
+      }
       await assertStorageReady();
       if(method==='PUT'){
         const existingOwner = household.assetOwners[name];
@@ -925,6 +938,24 @@ function makeThumb(it, urgent) {
   })().catch(e => { thumbFailed.add(it.id); if (!thumbWarned && e.code !== 'NOTFOUND') { thumbWarned = true; console.warn(`Thumbnails: could not make one for ${it.name || it.id} (${e.message}). Check that Python and Pillow are installed.`) } throw e })
     .finally(() => thumbInflight.delete(it.id));
   thumbInflight.set(it.id, job);
+  return job;
+}
+// 240 px grid thumbnails (s_<id>.jpg): made once from the 480 px thumbnail and kept next to it.
+const smallInflight = new Map(), smallFailed = new Set();
+function makeSmallThumb(it, small, dir) {
+  if (smallInflight.has(small)) return smallInflight.get(small);
+  const job = (async () => {
+    const t480 = mediaFile(`t_${it.id}.jpg`);
+    if (!(await fsp.stat(t480).then(() => true, () => false))) {
+      // Videos have no thumbnail on this computer to start from, so they are not converted.
+      if (it.kind !== 'image') throw Object.assign(new Error('no thumbnail'), { code: 'NOTFOUND' });
+      await makeThumb(it, true);
+    }
+    const buf = await withConvertSlot(() => heicToJpeg(t480, 240), true);
+    const tmp = `${small}.${crypto.randomBytes(6).toString('hex')}.part`;
+    await fsp.writeFile(tmp, buf, { mode: 0o600 }); await fsp.rename(tmp, small);
+  })().catch(e => { smallFailed.add(small); throw e }).finally(() => smallInflight.delete(small));
+  smallInflight.set(small, job);
   return job;
 }
 const thumbItems = () => {

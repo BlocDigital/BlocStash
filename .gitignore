@@ -87,3 +87,7 @@ make-release*.bat
 MAKE_RELEASE*.BAT
 *.pyc
 **/__pycache__/
+
+# Temporary files from atomic saves and uploads (may contain household data)
+*.tmp
+*.part
