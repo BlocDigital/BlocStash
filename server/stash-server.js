@@ -85,7 +85,15 @@ async function selectHouseholdStorage(requestedPath) {
   storageRoot=dest; household.storageRoot=dest; await saveHouse(); return dest;
 }
 let houseWrite = Promise.resolve();
+// Which files each person may open. Rebuilt only after the library changes (saveHouse), not for every thumbnail request.
+let houseVersion=0;const visibleCache=new Map();
+function visibleFor(userId){
+  const c=visibleCache.get(userId);if(c&&c.v===houseVersion)return c.set;
+  const set=new Set([...referencedNames('personal',userId),...referencedNames('shared',userId)]);
+  visibleCache.set(userId,{v:houseVersion,set});return set;
+}
 async function saveHouse() {
+  houseVersion++;visibleCache.clear();
   houseWrite = houseWrite.catch(() => {}).then(async () => {
     const tmp = `${HOUSE}.${process.pid}.${crypto.randomBytes(5).toString('hex')}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(household), { flag: 'wx', mode: 0o600 });
@@ -286,15 +294,20 @@ async function householdApi(req,res,url) {
     if (p === '/api/household/members' && method === 'GET') return send(res,200,JSON.stringify({members:household.users.map(safeUser)}),MIME.json);
     if (p === '/api/household/invitations' && method === 'POST') {
       if(user.role!=='admin') return send(res,403,'admin required');
-      const base=await inviteBase(req);
-      const code=b64(crypto.randomBytes(24)); household.invites.push({hash:hash(code),created:Date.now(),expires:Date.now()+5*60*1000,used:false}); await saveHouse();
-      return send(res,201,JSON.stringify({code,expires:Date.now()+5*60*1000,url:`${base}/?invite=${encodeURIComponent(code)}`}),MIME.json,{'Cache-Control':'no-store'});
+      let want='';
+      try { want=String(JSON.parse((await readBody(req,1024)).toString('utf8')||'{}').address||'') } catch { return send(res,400,'invalid request') }
+      // The admin can pick one of the addresses this PC is reachable on; anything else is refused.
+      if(want && !phoneAddresses().includes(want)) return send(res,400,'choose one of the addresses listed for this PC');
+      const base=want?`${PROTO}://${want}:${PORT}`:await inviteBase(req);
+      const code=b64(crypto.randomBytes(24)); household.invites.push({hash:hash(code),created:Date.now(),expires:Date.now()+5*60*1000,used:false,base}); await saveHouse();
+      const addresses=phoneAddresses().map(address=>({address,base:`${PROTO}://${address}:${PORT}`}));
+      return send(res,201,JSON.stringify({code,expires:Date.now()+5*60*1000,base,addresses,url:`${base}/?invite=${encodeURIComponent(code)}`}),MIME.json,{'Cache-Control':'no-store'});
     }
     if (p === '/api/household/invitation-qr' && method === 'GET') {
       if(user.role!=='admin') return send(res,403,'admin required');
       const code=url.searchParams.get('code')||'', invite=household.invites.find(x=>x.hash===hash(code)&&!x.used&&x.expires>Date.now());
       if(!invite) return send(res,400,'invitation invalid or expired');
-      const base=await inviteBase(req);
+      const base=invite.base||await inviteBase(req);
       const joinUrl=`${base}/?invite=${encodeURIComponent(code)}`;
       const script=path.join(__dirname,'qr_svg.py');
       const env={...process.env,PYTHONPATH:path.join(__dirname,'vendor')};
@@ -380,12 +393,12 @@ async function householdApi(req,res,url) {
       const nextIds=new Set(body.items.map(x=>x.id));
       for(const prior of old.items) if(!nextIds.has(prior.id) && lib==='shared' && prior.ownerId!==user.id && user.role!=='admin') return send(res,403,'cannot remove another member\'s shared item');
       if(lib==='shared') household.shared={items:body.items}; else household.personal[user.id]={items:body.items};
-      await saveHouse(); return send(res,200,'{}',MIME.json);
+      await saveHouse(); kickThumbs(); return send(res,200,'{}',MIME.json);
     }
     if (p === '/api/household/f' && (method==='GET'||method==='HEAD'||method==='PUT'||method==='DELETE')) {
       const name=url.searchParams.get('name');
       if(!name||!NAME.test(name)) return send(res,400,'invalid media name');
-      const visible=new Set([...referencedNames('personal',user.id),...referencedNames('shared',user.id)]);
+      const visible=(method==='GET'||method==='HEAD')?visibleFor(user.id):new Set(visibleFor(user.id));
       await assertStorageReady();
       if(method==='PUT'){
         const existingOwner = household.assetOwners[name];
@@ -402,7 +415,9 @@ async function householdApi(req,res,url) {
         const limiter=new Transform({transform(c,e,cb){bytes+=c.length;cb(bytes>MAX_FILE_BYTES?Object.assign(new Error('large'),{statusCode:413}):null,c)}});
         try{await pipeline(req,limiter,fs.createWriteStream(tmp,{flags:'wx',mode:0o600}));await fsp.rename(tmp,file);household.assetOwners[name]={scope:lib,userId:user.id,storedPath};await saveHouse();return send(res,201,'{}',MIME.json)}catch(e){await fsp.rm(tmp,{force:true}).catch(()=>{});throw e}
       }
-      if(!visible.has(name)) return send(res,404,'not found');
+      // A thumbnail is visible when its photo is visible, even when no thumbnail was saved for it (HEIC photos from a PC).
+      const thumbItem=name.startsWith('t_')?findItemById(name.slice(2,name.lastIndexOf('.'))):null;
+      if(!visible.has(name) && !(thumbItem && visible.has(`o_${thumbItem.id}.${thumbItem.ext}`))) return send(res,404,'not found');
       const file=mediaFile(name);
       if(method==='DELETE'){
         const match = name.match(/^([ot])_([a-z0-9]+)\.([a-z0-9]{1,5})$/i);
@@ -419,10 +434,26 @@ async function householdApi(req,res,url) {
         try{await fsp.rename(file,target);household.trash.push({name,stored:path.basename(target),originalPath:relativeMediaPath(name),userId:user.id,deleted:Date.now(),scope:lib});await saveHouse();}catch(e){if(e.code!=='ENOENT')throw e}
         return send(res,200,'{}',MIME.json);
       }
+      // A missing thumbnail for a photo is made now, once, and kept on disk, so scrolling never repeats the work.
+      if(name.startsWith('t_')&&!(await fsp.stat(file).then(()=>true,()=>false))){
+        const it=findItemById(name.slice(2,name.lastIndexOf('.')));
+        if(it&&it.kind==='image'&&it.ext&&!thumbFailed.has(it.id)){
+          try{const buf=await makeThumb(it,true);res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':buf.length,'Cache-Control':'private, max-age=2592000'});return method==='HEAD'?res.end():res.end(buf)}
+          catch(e){return send(res,e.code==='HEIC_UNAVAILABLE'?501:404,e.message)}
+        }
+      }
+      // HEIC/HEIF: browsers without HEIC support get a JPEG. Thumbnails that were never made for a HEIC photo are made from the original.
+      const thumbHeic=name.startsWith('t_')&&!(await fsp.stat(file).then(()=>true,()=>false))&&(()=>{const it=findItemById(name.slice(2,name.lastIndexOf('.')));return !!it&&isHeicName('x.'+it.ext)})();
+      if((isHeicName(name)&&url.searchParams.get('dl')!=='1')||thumbHeic){
+        const id=name.slice(2,name.lastIndexOf('.'));
+        const it=findItemById(id), source=mediaFile(`o_${id}.${it?.ext||name.split('.').pop()}`), thumb=name.startsWith('t_');
+        try{const buf=await heicToJpeg(source,thumb?480:0);res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':buf.length,'Cache-Control':'private, no-store'});return method==='HEAD'?res.end():res.end(buf)}
+        catch(e){return send(res,e.code==='NOTFOUND'?404:e.code==='HEIC_UNAVAILABLE'?501:415,e.message)}
+      }
       let stat;try{stat=await fsp.stat(file)}catch{return send(res,404,'not found')}
       let start=0,end=stat.size-1,status=200; const range=req.headers.range;
       if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(!m||(!m[1]&&!m[2])||!stat.size)return send(res,416,'',undefined,{ 'Content-Range':`bytes */${stat.size}` });if(!m[1])start=Math.max(0,stat.size-Number(m[2]));else{start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end)}if(start>end||start>=stat.size)return send(res,416,'',undefined,{'Content-Range':`bytes */${stat.size}`});status=206}
-      const headers={'Content-Type':MIME[path.extname(name).slice(1).toLowerCase()]||'application/octet-stream','Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'private, no-store'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
+      const headers={'Content-Type':MIME[path.extname(name).slice(1).toLowerCase()]||'application/octet-stream','Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':(name.startsWith('t_')?'private, max-age=2592000':'private, max-age=86400')};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${stat.size}`;
       res.writeHead(status,headers);if(method==='HEAD')return res.end();return fs.createReadStream(file,{start,end}).pipe(res);
     }
     if (p === '/api/household/trash' && method==='GET') return send(res,200,JSON.stringify({items:household.trash.filter(x=>x.userId===user.id || (user.role==='admin' && x.scope==='shared')).map(({stored,...x})=>x)}),MIME.json);
@@ -512,11 +543,41 @@ async function householdApi(req,res,url) {
 const MIME = {
   html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
-  heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', m4v: 'video/mp4',
+  wasm: 'application/wasm', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', m4v: 'video/mp4',
   mov: 'video/quicktime', webm: 'video/webm', ttf: 'font/ttf',
   webmanifest: 'application/manifest+json', json: 'application/json; charset=utf-8', svg: 'image/svg+xml'
 };
 const NAME = /^[a-z]_[a-z0-9]+\.[a-z0-9]{1,5}$/i;
+// ---- HEIC/HEIF photos: converted to JPEG on the fly for browsers that cannot show them. Kept in memory only, never on disk. ----
+const HEIC_SCRIPT=path.join(__dirname,'heic_jpeg.py');
+const heicCache=new Map(); let heicBytes=0; let heicWarned=false; const HEIC_CACHE_MAX=256*1024*1024;
+const isHeicName=n=>/\.(heic|heif)$/i.test(String(n||''));
+const findItemById=id=>{for(const u of Object.values(household.personal||{})){const x=(u.items||[]).find(i=>i&&i.id===id);if(x)return x}return (household.shared?.items||[]).find(i=>i&&i.id===id)||null};
+function heicToJpeg(file,side){
+  return new Promise(async(resolve,reject)=>{
+    const st=await fsp.stat(file).catch(()=>null); if(!st) return reject(Object.assign(new Error('not found'),{code:'NOTFOUND'}));
+    const key=`${file}|${st.mtimeMs}|${st.size}|${side}`;
+    if(heicCache.has(key)) return resolve(heicCache.get(key));
+    const candidates=process.platform==='win32'?['py','python']:['python3','python'];
+    const attempt=i=>{
+      const bin=candidates[i], args=bin==='py'?['-3',HEIC_SCRIPT,file,String(side)]:[HEIC_SCRIPT,file,String(side)];
+      require('node:child_process').execFile(bin,args,{encoding:'buffer',timeout:60000,maxBuffer:128*1024*1024,windowsHide:true},(err,stdout,stderr)=>{
+        if(err&&err.code==='ENOENT'&&i+1<candidates.length) return attempt(i+1);
+        if(err){
+          const msg=String(stderr||'');
+          const missing=err.code==='ENOENT'||err.code===3||/pillow_heif|No module named/i.test(msg);
+          if(missing&&!heicWarned){heicWarned=true;console.warn('\nHEIC photos: this computer cannot convert them for display.\n  Fix: open Command Prompt and run  py -m pip install pillow-heif  (or  python -m pip install pillow-heif), then restart BlocStash.\n');}
+          return reject(Object.assign(new Error(missing?'HEIC preview needs the pillow-heif Python package. Run: pip install pillow-heif':'This photo could not be converted for preview'),{code:missing?'HEIC_UNAVAILABLE':'HEIC_FAILED'}));
+        }
+        heicCache.set(key,stdout); heicBytes+=stdout.length;
+        while(heicBytes>HEIC_CACHE_MAX){const k=heicCache.keys().next().value;heicBytes-=heicCache.get(k).length;heicCache.delete(k)}
+        resolve(stdout);
+      });
+    };
+    attempt(0);
+  });
+}
+
 const lan = () => Object.values(os.networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal).map(x => x.address);
 const isChromeOSLinux = process.platform === 'linux' && (fs.existsSync('/dev/.cros_milestone') || fs.existsSync('/etc/apt/sources.list.d/cros.list'));
 // The ChromeOS Linux container sits on an internal network (100.115.x.x / 100.114.x.x) that phones cannot reach.
@@ -533,7 +594,24 @@ function tsInterfaceAddrs() {
   return out;
 }
 // Home network addresses only: no ChromeOS container address, no Tailscale address.
-const lanReachable = () => { const ts = new Set(tsInterfaceAddrs()); return lan().filter(a => !ts.has(a) && !(isChromeOSLinux && /^100\.11[45]\./.test(a))); };
+// Virtual and VPN adapters (WSL, Hyper-V, Docker, VirtualBox, VMware, Tailscale, VPNs) are not reachable from a phone.
+const VIRTUAL_IF = /vEthernet|WSL|Hyper-V|Docker|VirtualBox|VMware|Loopback|Bluetooth|Tailscale|vpn|utun\d|^tun\d|^tap\d|^br-|^veth|^virbr/i;
+const REAL_IF = /^(wi-?fi|wlan|wireless|ethernet|lan)\b/i;
+// Home network addresses a phone on the same Wi-Fi can reach, best first: a real Wi-Fi or Ethernet adapter on a
+// home range (192.168.x.x, then 10.x.x.x) before anything else. Self-assigned 169.254.x.x addresses are never offered.
+const phoneAddresses = () => lanReachable();
+const lanReachable = () => {
+  const ts = new Set(tsInterfaceAddrs()), rows = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) for (const i of list || []) {
+    if (!i || i.family !== 'IPv4' || i.internal) continue;
+    const a = i.address;
+    if (ts.has(a) || a.startsWith('169.254.') || VIRTUAL_IF.test(name)) continue;
+    if (isChromeOSLinux && /^100\.11[45]\./.test(a)) continue;
+    const range = /^192\.168\./.test(a) ? 0 : /^10\./.test(a) ? 1 : 2;
+    rows.push({ a, score: (REAL_IF.test(name) ? 0 : 10) + range });
+  }
+  return rows.sort((x, y) => x.score - y.score).map(r => r.a);
+};
 let tsCache = { at: 0, value: null };
 async function tailscaleInfo(force = false) {
   if (!force && tsCache.value && Date.now() - tsCache.at < 30000) return tsCache.value;
@@ -816,13 +894,71 @@ function keepOpenWarning() {
 }
 process.title = 'BlocStash server - DO NOT CLOSE THIS WINDOW';
 
+// ---- Thumbnails: made once, saved to disk, shared by scrolling requests and the background job.
+// At most two conversions run at a time. Requests from scrolling go ahead of the background job.
+const thumbInflight = new Map(), thumbFailed = new Set(); let thumbRunning = false, thumbsDone = 0, thumbWarned = false, thumbSaveTimer = null;
+let convertActive = 0; const convertWait = [];
+const CONVERT_SLOTS = 2;
+async function withConvertSlot(fn, urgent) {
+  if (convertActive >= CONVERT_SLOTS) await new Promise(r => { if (urgent) convertWait.unshift(r); else convertWait.push(r) });
+  convertActive++;
+  try { return await fn() }
+  finally { convertActive--; const wake = convertWait.shift(); if (wake) wake() }
+}
+function saveThumbsSoon() { if (!thumbSaveTimer) thumbSaveTimer = setTimeout(() => { thumbSaveTimer = null; saveHouse().catch(() => { }) }, 2000) }
+// Returns the JPEG bytes of the thumbnail for one photo, creating and saving it when it does not exist yet.
+function makeThumb(it, urgent) {
+  if (thumbInflight.has(it.id)) return thumbInflight.get(it.id);
+  const name = `t_${it.id}.jpg`, originalName = `o_${it.id}.${it.ext}`;
+  const job = (async () => {
+    const owner = household.assetOwners[originalName];
+    if (!owner) throw Object.assign(new Error('original is not registered'), { code: 'NOTFOUND' });
+    const buf = await withConvertSlot(() => heicToJpeg(mediaFile(originalName), 480), urgent);
+    const storedPath = path.join(path.dirname(relativeMediaPath(originalName)), name);
+    const file = path.join(mediaDir(), storedPath);
+    const tmp = `${file}.${crypto.randomBytes(6).toString('hex')}.part`;
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await fsp.writeFile(tmp, buf, { mode: 0o600 }); await fsp.rename(tmp, file);
+    household.assetOwners[name] = { scope: owner.scope, userId: owner.userId, storedPath };
+    it.th = true; thumbsDone++; saveThumbsSoon();
+    return buf;
+  })().catch(e => { thumbFailed.add(it.id); if (!thumbWarned && e.code !== 'NOTFOUND') { thumbWarned = true; console.warn(`Thumbnails: could not make one for ${it.name || it.id} (${e.message}). Check that Python and Pillow are installed.`) } throw e })
+    .finally(() => thumbInflight.delete(it.id));
+  thumbInflight.set(it.id, job);
+  return job;
+}
+const thumbItems = () => {
+  const out = [];
+  const take = it => { if (it && it.kind === 'image' && !it.th && it.id && it.ext && !thumbFailed.has(it.id)) out.push(it) };
+  for (const u of Object.values(household.personal || {})) for (const it of (u.items || [])) take(it);
+  for (const it of (household.shared?.items || [])) take(it);
+  return out;
+};
+function kickThumbs() { if (thumbRunning) return; thumbRunning = true; setImmediate(thumbLoop) }
+async function thumbLoop() {
+  try {
+    for (;;) {
+      const next = thumbItems()[0];
+      if (!next) break;
+      try { await makeThumb(next, false) } catch { }
+      await new Promise(r => setTimeout(r, 20));
+    }
+  } finally {
+    thumbRunning = false;
+    saveThumbsSoon();
+  }
+}
+
 server.listen(PORT, '0.0.0.0', async () => {
   const proto = E.STASH_CERT && E.STASH_KEY ? 'https' : 'http';
   console.log(titleBanner());
   console.log(`BlocStash is running. Photos are stored in: ${DIR}`);
   if (proto === 'http') console.warn('SECURITY: HTTP is not encrypted. Use Tailscale Serve (HTTPS) or configure STASH_CERT and STASH_KEY before using BlocStash on an untrusted network.');
   console.log(`On this computer: ${proto}://localhost:${PORT}`);
-  lanReachable().forEach(address => console.log(`On your phone: ${proto}://${address}:${PORT} (same Wi-Fi)`));
+  kickThumbs();
+  { const phoneAddress = lanReachable()[0];
+  if (phoneAddress) console.log(`On your phone: ${proto}://${phoneAddress}:${PORT} (same Wi-Fi)`);
+  else console.log('On your phone: no home network address was found. Set STASH_PUBLIC_HOST to this PC\'s address, e.g. 192.168.1.50:8787'); }
   const ts = await tailscaleInfo();
   if (ts.addresses.length) console.log(`Remote (Tailscale): ${proto}://${ts.addresses[0]}:${PORT}${ts.dnsName ? `  or  ${proto}://${ts.dnsName}:${PORT}` : ''}`);
   else console.log('Remote access: install Tailscale on this computer (see README).');
