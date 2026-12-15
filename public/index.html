@@ -893,16 +893,83 @@
     #toast {
       position: fixed;
       left: 50%;
-      transform: translateX(-50%);
       bottom: calc(176px + var(--sab));
-      background: var(--ink);
-      color: var(--bg);
-      border-radius: 14px;
-      padding: 11px 18px;
+      transform: translate(-50%, 14px) scale(.94);
+      opacity: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(16, 23, 34, .88);
+      color: #f4f7fb;
+      border: 1px solid rgba(255, 255, 255, .14);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+      border-radius: 16px;
+      padding: 10px 16px 10px 11px;
       font-size: 14px;
+      font-weight: 500;
+      line-height: 1.35;
+      letter-spacing: -.01em;
       z-index: 1600;
-      max-width: 90vw;
-      box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .45)
+      max-width: min(90vw, 440px);
+      box-shadow: 0 18px 42px -12px rgba(0, 0, 0, .58), inset 0 1px 0 rgba(255, 255, 255, .08);
+      cursor: pointer;
+      transition: opacity .22s ease, transform .28s cubic-bezier(.22, 1.18, .36, 1);
+    }
+
+    #toast[hidden] {
+      display: none;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    #toast .t-ico {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(232, 176, 74, .18);
+      color: #f5c35c;
+    }
+
+    #toast.t-ok .t-ico {
+      background: rgba(91, 179, 130, .2);
+      color: #6fd39b;
+    }
+
+    #toast.t-err .t-ico,
+    #toast.t-del .t-ico {
+      background: rgba(239, 100, 97, .2);
+      color: #ff8c87;
+    }
+
+    #toast.t-share .t-ico {
+      background: rgba(96, 165, 250, .2);
+      color: #7cc0ff;
+    }
+
+    #toast .t-ico svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    #toast.t-spin .t-ico svg {
+      animation: spinTiny .9s linear infinite;
+    }
+
+    #toast .t-msg {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     #dlg {
@@ -1212,17 +1279,6 @@
     }
 
     @media (prefers-reduced-motion:no-preference) {
-      #toast {
-        animation: up .2s
-      }
-
-      @keyframes up {
-        from {
-          opacity: 0;
-          transform: translate(-50%, 8px)
-        }
-      }
-
       .tile {
         animation: rise .35s both
       }
@@ -2822,7 +2878,48 @@
     document.addEventListener("scroll", () => { if (scrollTick) return; scrollTick = true; requestAnimationFrame(() => { scrollTick = false; if (growGrid) growGrid() }) }, { passive: true, capture: true });
     const when = i => i.taken || i.added, fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
     const SCENE = '<svg viewBox="0 0 160 100" aria-hidden="true"><circle cx="112" cy="40" r="20" fill="#FFC93C"/><path d="M0 72q30-30 62-8t58-12q24-6 40 6v36H0z" fill="#7fb7b0"/><path d="M0 84q36-26 74-6t86-4v26H0z" fill="#5BB382"/></svg>';
-    const toast = (m, ms = 3000) => { let t = $("#toast"); if (!t) { t = el("div"); t.id = "toast"; document.body.append(t) } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms) };
+    const TOAST_ICONS = {
+      spin: "<path d='M21 12a9 9 0 11-2.64-6.36'/>",
+      sync: "<path d='M16 16l-4-4-4 4'/><path d='M12 12v9'/><path d='M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3'/>",
+      del: "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'/>",
+      err: "<circle cx='12' cy='12' r='9'/><path d='M12 8v4M12 16h.01'/>",
+      share: "<circle cx='18' cy='5' r='3'/><circle cx='6' cy='12' r='3'/><circle cx='18' cy='19' r='3'/><path d='M8.6 13.5l6.8 4M15.4 6.5l-6.8 4'/>",
+      ok: "<path d='M20 6L9 17l-5-5'/>",
+      info: "<circle cx='12' cy='12' r='9'/><path d='M12 16v-4M12 8h.01'/>"
+    };
+    let toastHideTimer = null;
+    const hideToast = () => {
+      const t = $("#toast"); if (!t) return;
+      t.classList.remove("show");
+      clearTimeout(toastHideTimer);
+      toastHideTimer = setTimeout(() => { t.hidden = true }, 240);
+    };
+    const toast = (m, ms = 3000) => {
+      let t = $("#toast");
+      if (!t) {
+        t = el("div"); t.id = "toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite");
+        t.innerHTML = "<span class='t-ico'><svg viewBox='0 0 24 24' aria-hidden='true'></svg></span><span class='t-msg'></span>";
+        t.onclick = hideToast;
+        document.body.append(t);
+      }
+      const s = String(m || "");
+      const spinning = /\.\.\.|…$/.test(s) && !/hidden|continu/i.test(s);
+      let kind = "info", cls = "";
+      if (/could not|couldn’t|couldn't|fail|error|can't|can’t|unavailable|invalid|expired|cancel/i.test(s)) { kind = "err"; cls = "t-err" }
+      else if (/delet|trash|remov/i.test(s)) { kind = spinning ? "spin" : "del"; cls = "t-del" }
+      else if (/sync|upload|background|hidden|continu|resum/i.test(s)) { kind = spinning ? "spin" : "sync"; cls = "" }
+      else if (/shar|unshar|link|copied/i.test(s)) { kind = "share"; cls = "t-share" }
+      else if (/saved|restor|refresh|repair|added|located|done|ready|created/i.test(s)) { kind = spinning ? "spin" : "ok"; cls = "t-ok" }
+      else if (spinning) { kind = "spin" }
+      t.className = [cls, spinning ? "t-spin" : ""].filter(Boolean).join(" ");
+      t.querySelector(".t-ico svg").innerHTML = TOAST_ICONS[kind];
+      t.querySelector(".t-msg").textContent = s;
+      clearTimeout(tt); clearTimeout(toastHideTimer);
+      t.hidden = false;
+      void t.offsetWidth;
+      t.classList.add("show");
+      tt = setTimeout(hideToast, ms);
+    };
 
     // ---- drive I/O
     const load = () => D.load();
