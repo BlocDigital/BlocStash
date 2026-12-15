@@ -2,72 +2,6 @@
 
 BlocStash is a local-first household photo and video library. One computer — a [Windows](https://www.microsoft.com/windows) PC, or a [Chromebook](https://www.google.com/chromebook/)/[Linux](https://www.linux.org/) machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
 
-## v4.4 update
-
-- **Deleting from Personal removes from Shared too.** Deleting a photo or video from your Personal library now also removes it from the Shared library and moves its files to Trash (recoverable for 30 days). Deleting or unsharing from Shared still keeps your Personal copy.
-- **Search by dates, locations, and stacked filter chips.** The Search bar now matches dates (e.g. `2025-12-05`, `December 2025`, `12/5/2025`) and photo locations (coordinates and cached place names). Pressing **Space** or **Enter** after a word (or tapping the **+ Filter** chip on mobile) turns it into an active filter chip alongside album and year/month filters, with the filtered item count and size shown on the right of the active filter line.
-- **Mobile photo viewer gestures.** On mobile, you can pinch to zoom and pan around a photo, and tap once on a photo to hide or show the viewer controls (controls also hide automatically when zooming).
-- **More responsive navigation & loading placeholders.** Tiles, album covers, year/month cards, and lightbox slides show lightweight loading animations while images load, and switching between Personal and Shared shows an instant skeleton grid instead of waiting on the previous view.
-- **Gallery repair checks EXIF locations.** Admin gallery repair (`repair-check` / `repair`) now reads EXIF GPS coordinates and capture dates from photos on disk via `server/exif_gps.py` (including existing photos missing map locations), and works from any admin device including iPhone.
-- **Server fixes.** Fixed Windows HEIC thumbnail/preview conversion to fall back from `py -3` to `python` when `py` has no registered Python, and fixed a `repairScan` / `repairApply` crash when an `assetOwners` entry had no `storedPath`.
-- Updated the app version indicator and service-worker cache to v4.4 / v68.
-
-## v4.3 update
-
-- **Importing thousands of photos from a phone is lighter.** One file uploads at a time. The phone sends the original file and does no HEIC conversion and no thumbnail work. The computer makes the thumbnails afterwards, one at a time (it needs [Python](https://www.python.org/downloads/) and [Pillow](https://python-pillow.org/)). The library list is saved every few seconds during an import, and when the page is hidden or the import ends.
-- **Faster start and a calmer progress panel.** Dates and locations are read from each photo just before it uploads, so the progress screen appears at once. The review list makes small previews only for the rows on screen. The progress panel shows the file name, the sizes, the transfer rate and the time left on separate lines that do not move.
-- **HEIC photos show on a PC with nothing to install.** The browser decodes them with the bundled [libheif](https://github.com/strukturag/libheif) decoder, a [WebAssembly](https://webassembly.org/) build kept in `public/vendor/libheif`. See *iPhone HEIC photos* below.
-- **Gallery loading.** Thumbnails load by position: the tiles on screen, the 200 after them and the 200 before them, and a loaded thumbnail stays loaded. A large library builds only the screen plus about 500 tiles ahead, with a spacer so the scrollbar keeps its length. The server makes a missing thumbnail once, saves it, and runs at most two conversions at a time.
-- **Grid style is remembered.** Each user's Photos zoom level (Grid, Dense, Months, Years) is restored the next time they open the app.
-- **Selection.** Dragging from a selected photo unselects what the drag covers, and Shift-click selects or unselects a range, depending on whether the photo you clicked last is selected.
-- **Photo viewer.** The buttons stay visible when you tap the photo. The Info button is now **Info & download**. On phones, **Download full size** opens the full-resolution photo inside BlocStash with a Close button, and **Share or save** appears where the phone supports it.
-- **Invitations use a reachable address.** The invitation link and the startup line use the PC's home-network address (Wi-Fi or Ethernet), and skip self-assigned `169.254.x.x` addresses and virtual adapters. The invitation dialog lists the PC's addresses, so the admin can pick another and get a new link and QR code.
-- **Import review compares name and size**, not only the name, so different photos that share a file name such as `IMG_1234` are no longer called "already imported".
-- **Gallery repair (admins).** After **Refresh**, and once after the app opens, BlocStash checks the storage folder for photos and videos the gallery does not list and offers to add them back. Nothing is deleted or moved, and a backup copy of the library record is saved first as `household.json.before-repair-<time>` in `stash-data`.
-- The change-storage-folder dialog and the other dialogs use the BlocStash style and font.
-- Updated the app version indicator and service-worker cache to v4.3 / v67.
-
-## Update after v4.1.7
-
-- Viewer zoom: **+** now makes the photo or video bigger and **−** makes it smaller. The viewer keeps its own zoom, so the Photos grid zoom is unchanged. A zoomed photo can be dragged to see other parts, and a new photo always opens at normal size.
-- Viewer zoom buttons are the same size as the buttons next to them. On phones the zoom pill sits just above the bottom bar.
-- Thumbnails load faster: the server works out who may see which files once per library change, not for every thumbnail. Browsers keep thumbnails for 30 days and photos for a day, so scrolling back does not download them again.
-- Thumbnails start loading two screens before they come into view, so they are ready when you scroll.
-- Photos in the viewer always fit the screen, including tall portrait photos and panoramas. On a computer they used to show at full size and run off the screen. Zoomed photos can be dragged to see the rest of the picture.
-
-## v4.1.6 update
-
-- Photo viewer rebuilt: photos and videos fill the whole screen with no frame. Controls float over the media and are larger. Swiping moves the photo with your finger, and the next or previous photo is already loaded and visible during the move. A tap shows or hides the controls.
-- Sharing: Share adds an item to the Shared library without copying it. Unshare removes it from Shared, and keeps the Personal copy. Added the missing unshare endpoint.
-- Selection bar: larger buttons with icons; the count sits on one line; a compact layout on phones.
-- Selecting on phones: press and hold a photo, then drag across others to select them. Dragging near the top or bottom edge scrolls the grid. Taps update only the selected photos, not the whole grid.
-- Photos section zoom: a **−** / **+** control and pinch gestures move between Grid, Dense, Months and Years. Tapping a month or year opens it.
-- Timelapse and dark-start videos: the thumbnail is taken from a bright frame, not the first (often black) frame.
-- First-time tour: a short spotlight tour of the main controls. Replay it from Settings → Help → Show the tour.
-- Settings → Help → Reset warnings shows hidden warnings again.
-- Import fixes: a restored import no longer blocks the camera button. The panel has **Choose photos to resume** and **Cancel import** buttons. A photo whose connection stops responding for about a minute is marked for retry and the import carries on. Cleanup requests have a timeout.
-
-## v4.1.5 device media import update
-
-- Added a device media import review dialog with All, New and Already imported filters.
-- Selected media is checked against every household member's Personal library and the Shared library before upload.
-- New files are preselected; files with matching filenames are left unchecked. You can review the list, choose more media, and import only your selection.
-- The comparison sends selected filenames to the server and returns match flags only; it does not expose other members' filenames. Matching is case-insensitive filename-only, not a content comparison.
-- The browser still requires you to select media in the device Photos/file picker; it cannot scan unselected items.
-- Updated the app version indicator and service-worker cache to v4.1.5 / v38.
-
-## v4.1.4 account recovery update
-
-- Stronger scrypt password hashing for new accounts, with automatic upgrade of existing password hashes after successful sign-in.
-- Stricter server-side ownership checks for personal and shared media, including upload, library-index and delete operations.
-- Cross-origin requests blocked by default, with same-origin checks on state-changing API requests.
-- HTTPS session cookies marked `Secure`; API responses and private media use no-store caching.
-- Improved session cookie parsing, a single-use invitation redemption reservation, and a one-time administrator setup lock.
-- Added password changes, personal recovery keys for every member, and an administrator master recovery key that can reset any household account.
-- Recovery keys are shown once when generated; generating replacements invalidates the previous keys.
-- Updated the app version indicator and service worker cache to v4.1.4 / v37.
-
-
 ## Quick start (Windows)
 
 You need a [Windows](https://www.microsoft.com/windows) PC to act as the server (using a [Chromebook](https://www.google.com/chromebook/) or [Linux](https://www.linux.org/) machine instead? See [Chromebook and ChromeOS](#chromebook-and-chromeos)), and phones or other computers on the **same home Wi-Fi**.
@@ -471,3 +405,70 @@ iPhones save photos as HEIC, which many PC browsers cannot show. BlocStash handl
 
 - The server now converts HEIC photos for browsers that cannot show them. Earlier builds included the converter file but not the code that used it, so HEIC photos showed as broken in the viewer.
 - If a HEIC photo still cannot be shown, the viewer shows the preview with a note, and the server window prints how to install pillow-heif.
+
+## CHANGELOG
+
+## v4.4 update
+
+- **Deleting from Personal removes from Shared too.** Deleting a photo or video from your Personal library now also removes it from the Shared library and moves its files to Trash (recoverable for 30 days). Deleting or unsharing from Shared still keeps your Personal copy.
+- **Search by dates, locations, and stacked filter chips.** The Search bar now matches dates (e.g. `2025-12-05`, `December 2025`, `12/5/2025`) and photo locations (coordinates and cached place names). Pressing **Space** or **Enter** after a word (or tapping the **+ Filter** chip on mobile) turns it into an active filter chip alongside album and year/month filters, with the filtered item count and size shown on the right of the active filter line.
+- **Mobile photo viewer gestures.** On mobile, you can pinch to zoom and pan around a photo, and tap once on a photo to hide or show the viewer controls (controls also hide automatically when zooming).
+- **More responsive navigation & loading placeholders.** Tiles, album covers, year/month cards, and lightbox slides show lightweight loading animations while images load, and switching between Personal and Shared shows an instant skeleton grid instead of waiting on the previous view.
+- **Gallery repair checks EXIF locations.** Admin gallery repair (`repair-check` / `repair`) now reads EXIF GPS coordinates and capture dates from photos on disk via `server/exif_gps.py` (including existing photos missing map locations), and works from any admin device including iPhone.
+- **Server fixes.** Fixed Windows HEIC thumbnail/preview conversion to fall back from `py -3` to `python` when `py` has no registered Python, and fixed a `repairScan` / `repairApply` crash when an `assetOwners` entry had no `storedPath`.
+- Updated the app version indicator and service-worker cache to v4.4 / v68.
+
+## v4.3 update
+
+- **Importing thousands of photos from a phone is lighter.** One file uploads at a time. The phone sends the original file and does no HEIC conversion and no thumbnail work. The computer makes the thumbnails afterwards, one at a time (it needs [Python](https://www.python.org/downloads/) and [Pillow](https://python-pillow.org/)). The library list is saved every few seconds during an import, and when the page is hidden or the import ends.
+- **Faster start and a calmer progress panel.** Dates and locations are read from each photo just before it uploads, so the progress screen appears at once. The review list makes small previews only for the rows on screen. The progress panel shows the file name, the sizes, the transfer rate and the time left on separate lines that do not move.
+- **HEIC photos show on a PC with nothing to install.** The browser decodes them with the bundled [libheif](https://github.com/strukturag/libheif) decoder, a [WebAssembly](https://webassembly.org/) build kept in `public/vendor/libheif`. See *iPhone HEIC photos* below.
+- **Gallery loading.** Thumbnails load by position: the tiles on screen, the 200 after them and the 200 before them, and a loaded thumbnail stays loaded. A large library builds only the screen plus about 500 tiles ahead, with a spacer so the scrollbar keeps its length. The server makes a missing thumbnail once, saves it, and runs at most two conversions at a time.
+- **Grid style is remembered.** Each user's Photos zoom level (Grid, Dense, Months, Years) is restored the next time they open the app.
+- **Selection.** Dragging from a selected photo unselects what the drag covers, and Shift-click selects or unselects a range, depending on whether the photo you clicked last is selected.
+- **Photo viewer.** The buttons stay visible when you tap the photo. The Info button is now **Info & download**. On phones, **Download full size** opens the full-resolution photo inside BlocStash with a Close button, and **Share or save** appears where the phone supports it.
+- **Invitations use a reachable address.** The invitation link and the startup line use the PC's home-network address (Wi-Fi or Ethernet), and skip self-assigned `169.254.x.x` addresses and virtual adapters. The invitation dialog lists the PC's addresses, so the admin can pick another and get a new link and QR code.
+- **Import review compares name and size**, not only the name, so different photos that share a file name such as `IMG_1234` are no longer called "already imported".
+- **Gallery repair (admins).** After **Refresh**, and once after the app opens, BlocStash checks the storage folder for photos and videos the gallery does not list and offers to add them back. Nothing is deleted or moved, and a backup copy of the library record is saved first as `household.json.before-repair-<time>` in `stash-data`.
+- The change-storage-folder dialog and the other dialogs use the BlocStash style and font.
+- Updated the app version indicator and service-worker cache to v4.3 / v67.
+
+## Update after v4.1.7
+
+- Viewer zoom: **+** now makes the photo or video bigger and **−** makes it smaller. The viewer keeps its own zoom, so the Photos grid zoom is unchanged. A zoomed photo can be dragged to see other parts, and a new photo always opens at normal size.
+- Viewer zoom buttons are the same size as the buttons next to them. On phones the zoom pill sits just above the bottom bar.
+- Thumbnails load faster: the server works out who may see which files once per library change, not for every thumbnail. Browsers keep thumbnails for 30 days and photos for a day, so scrolling back does not download them again.
+- Thumbnails start loading two screens before they come into view, so they are ready when you scroll.
+- Photos in the viewer always fit the screen, including tall portrait photos and panoramas. On a computer they used to show at full size and run off the screen. Zoomed photos can be dragged to see the rest of the picture.
+
+## v4.1.6 update
+
+- Photo viewer rebuilt: photos and videos fill the whole screen with no frame. Controls float over the media and are larger. Swiping moves the photo with your finger, and the next or previous photo is already loaded and visible during the move. A tap shows or hides the controls.
+- Sharing: Share adds an item to the Shared library without copying it. Unshare removes it from Shared, and keeps the Personal copy. Added the missing unshare endpoint.
+- Selection bar: larger buttons with icons; the count sits on one line; a compact layout on phones.
+- Selecting on phones: press and hold a photo, then drag across others to select them. Dragging near the top or bottom edge scrolls the grid. Taps update only the selected photos, not the whole grid.
+- Photos section zoom: a **−** / **+** control and pinch gestures move between Grid, Dense, Months and Years. Tapping a month or year opens it.
+- Timelapse and dark-start videos: the thumbnail is taken from a bright frame, not the first (often black) frame.
+- First-time tour: a short spotlight tour of the main controls. Replay it from Settings → Help → Show the tour.
+- Settings → Help → Reset warnings shows hidden warnings again.
+- Import fixes: a restored import no longer blocks the camera button. The panel has **Choose photos to resume** and **Cancel import** buttons. A photo whose connection stops responding for about a minute is marked for retry and the import carries on. Cleanup requests have a timeout.
+
+## v4.1.5 device media import update
+
+- Added a device media import review dialog with All, New and Already imported filters.
+- Selected media is checked against every household member's Personal library and the Shared library before upload.
+- New files are preselected; files with matching filenames are left unchecked. You can review the list, choose more media, and import only your selection.
+- The comparison sends selected filenames to the server and returns match flags only; it does not expose other members' filenames. Matching is case-insensitive filename-only, not a content comparison.
+- The browser still requires you to select media in the device Photos/file picker; it cannot scan unselected items.
+- Updated the app version indicator and service-worker cache to v4.1.5 / v38.
+
+## v4.1.4 account recovery update
+
+- Stronger scrypt password hashing for new accounts, with automatic upgrade of existing password hashes after successful sign-in.
+- Stricter server-side ownership checks for personal and shared media, including upload, library-index and delete operations.
+- Cross-origin requests blocked by default, with same-origin checks on state-changing API requests.
+- HTTPS session cookies marked `Secure`; API responses and private media use no-store caching.
+- Improved session cookie parsing, a single-use invitation redemption reservation, and a one-time administrator setup lock.
+- Added password changes, personal recovery keys for every member, and an administrator master recovery key that can reset any household account.
+- Recovery keys are shown once when generated; generating replacements invalidates the previous keys.
+- Updated the app version indicator and service worker cache to v4.1.4 / v37.
