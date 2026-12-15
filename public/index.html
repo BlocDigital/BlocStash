@@ -289,7 +289,15 @@
     }
 
     #crumb {
-      margin-top: 10px
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap
+    }
+
+    #crumb:empty {
+      display: none
     }
 
     #crumb .chip {
@@ -297,6 +305,13 @@
       border-color: transparent;
       color: #101B22;
       font-weight: 700
+    }
+
+    #crumb .crumb-count {
+      margin-left: auto;
+      font-size: 13px;
+      color: var(--mut);
+      white-space: nowrap
     }
 
     main {
@@ -2478,7 +2493,7 @@
           </svg></button></div>
     </header>
     <div id="bar">
-      <div class="brow"><input id="q" type="search" placeholder="Search names and albums" aria-label="Search">
+      <div class="brow"><input id="q" type="search" placeholder="Search" aria-label="Search">
         <div id="zoomBar" hidden><button id="zout" type="button"
             aria-label="Zoom out to months and years">&minus;</button><span id="zlab"
             aria-live="polite">Grid</span><button id="zin" type="button" aria-label="Zoom in">+</button></div>
@@ -2790,7 +2805,25 @@
     async function setAlbum(its) { const n = await ask("Add to album (leave blank to remove)", { input: true, sugg: albumNames() }); if (n === null) return false; its.forEach(i => i.album = n); save(); render(); return true }
 
     // ---- views
-    function vis() { const s = q.toLowerCase(); return idx.items.filter(i => (!album || i.album === album) && (tab !== "fav" || i.fav) && (!s || i.name.toLowerCase().includes(s) || (i.album || "").toLowerCase().includes(s))).sort((a, b) => when(b) - when(a)) }
+    const dateTexts = new Map(), shortMonthFmt = new Intl.DateTimeFormat(undefined, { month: "short" }), longMonthFmt = new Intl.DateTimeFormat(undefined, { month: "long" });
+    function dateText(t) {
+      const d = new Date(t); if (Number.isNaN(d.getTime())) return "";
+      const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), k = `${y}-${m}-${day}`;
+      let v = dateTexts.get(k);
+      if (v === undefined) {
+        const mm = String(m).padStart(2, "0"), dd = String(day).padStart(2, "0"), ms = shortMonthFmt.format(d), ml = longMonthFmt.format(d);
+        v = [
+          `${y}-${mm}-${dd}`,
+          `${m}/${day}/${y}`, `${day}/${m}/${y}`, `${mm}/${dd}/${y}`, `${dd}/${mm}/${y}`,
+          `${ml} ${day} ${y}`, `${day} ${ml} ${y}`, `${ms} ${day} ${y}`, `${day} ${ms} ${y}`,
+          d.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
+          d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+        ].join(" ").toLowerCase();
+        dateTexts.set(k, v);
+      }
+      return v;
+    }
+    function vis() { const s = q.toLowerCase(); return idx.items.filter(i => (!album || i.album === album) && (tab !== "fav" || i.fav) && (!s || i.name.toLowerCase().includes(s) || (i.album || "").toLowerCase().includes(s) || dateText(when(i)).includes(s))).sort((a, b) => when(b) - when(a)) }
     // Desktop drag selection rectangle; modifier-click selection remains available.
     const marquee = document.getElementById("selectionMarquee");
     let dragSelect = null, suppressTileClick = false;
@@ -2872,8 +2905,9 @@
       let items = list;
       if (zoomFocus) items = items.filter(it => { const d = new Date(when(it)); return d.getFullYear() === zoomFocus.y && (zoomFocus.m == null || d.getMonth() === zoomFocus.m) });
       if (zoomFocus) { const chip = el("button", "chip", zoomFocus.m != null ? `${new Date(zoomFocus.y, zoomFocus.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}  ✕` : `${zoomFocus.y}  ✕`); chip.onclick = () => { zoomFocus = null; render() }; $("#crumb").append(chip) }
-      if (zoomLevel === 1) return denseGrid(items);
-      return cardGrid(items, zoomLevel === 2 ? "month" : "year");
+      if (zoomLevel === 1) denseGrid(items);
+      else cardGrid(items, zoomLevel === 2 ? "month" : "year");
+      return items;
     }
     function denseGrid(items) {
       const m = $("#main"); view = items; let key = "", g;
@@ -2929,7 +2963,7 @@
     let gridToken = 0;
     function grid(list) {
       if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); resetTiles(); m.textContent = ""; view = list; const token = ++gridToken;
-      if (!list.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", tab === "fav" ? "No favorites yet" : q || album ? "Nothing found" : "No moments yet"), tab === "fav" ? "Tap the heart on a photo you love." : q || album ? "Try a different search." : "Tap the camera to add your first photos."); m.append(e); return }
+      if (!list.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", tab === "fav" ? "No favorites yet" : q || album ? "Nothing found" : "No moments yet"), tab === "fav" ? "Tap the heart on a photo you love." : q || album ? "Try a different search." : "Tap the camera to add your first photos."); m.append(e); return list }
       // The first screenful is built at once; the rest follow in small batches so thumbnails can start loading straight away.
       let key = "", g, next = 0;
       const build = limit => { for (; next < list.length && next < limit; next++) { const it = list[next], k = monthLabel(when(it)); if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid"); m.append(g) } g.append(tile(it, list, next)) } };
@@ -2955,6 +2989,7 @@
         step();
       };
       growGrid = fill; build(160); preloadWindow(); updateTail(); fill();
+      return list;
     }
     function albums() {
       const m = $("#main"); m.textContent = ""; const ns = albumNames();
@@ -2997,7 +3032,16 @@
       $("#selb").hidden = tab === "map" || tab === "albums"; $("#ss").hidden = !(cfg && cfg.mode === "household" && cfg.scope === "personal"); $("#su").hidden = !(cfg && cfg.mode === "household" && cfg.scope === "shared" && [...(sel || [])].every(id => { const it = idx.items.find(i => i.id === id); return !!it && (it.ownerId === cfg.user.id || cfg.user.role === "admin") })); $("#selb").textContent = sel ? "Done" : "Select"; if (sel) { $("#sn").textContent = sel.size + " selected"; $("#sall").textContent = view.length && view.every(it => sel.has(it.id)) ? "Select none" : "Select all"; }
       $("#meta").textContent = (cfg.mode === "household" ? (cfg.scope === "shared" ? "Shared · " : "Personal · ") : "") + (idx.items.length ? `${idx.items.length} ${idx.items.length === 1 ? "memory" : "memories"} · ${fmt(idx.items.reduce((n, i) => n + (i.size || 0), 0))}` : "Your happy place");
       const cr = $("#crumb"); cr.textContent = ""; if (album) { const c = el("button", "chip", "Album: " + album + "  ✕"); c.onclick = () => { album = ""; render() }; cr.append(c) }
-      if (tab === "map") drawMap(); else { $("#map").style.display = "none"; tab === "albums" ? albums() : grid(vis()) }
+      if (tab === "map") drawMap(); else {
+        $("#map").style.display = "none";
+        if (tab === "albums") albums();
+        else {
+          const shown = grid(vis()) || [];
+          if (q || album || (tab === "photos" && zoomFocus) || tab === "fav") {
+            cr.append(el("span", "crumb-count", `${shown.length} ${shown.length === 1 ? "memory" : "memories"} · ${fmt(shown.reduce((n, i) => n + (i.size || 0), 0))}`));
+          }
+        }
+      }
     }
 
     // ---- lightbox, info, slideshow
@@ -3024,7 +3068,7 @@
         });
       }
       U(it).then(u => { if (e.isConnected) e.src = u }).catch(() => toast("Couldn't load this item"));
-      if (e.tagName === "IMG") e.addEventListener("load", () => { if (slide.dataset.idx === String(idx) && imgZoom > 0) applyImgZoom(false) });
+      if (e.tagName === "IMG") e.addEventListener("load", () => { if (slide.dataset.idx === String(idx) && imgScale > 1) applyImgZoom(false) });
       slide.append(e);
     }
     // The three slides always hold the previous, current and next item, so the neighbours are ready before you move.
@@ -3086,43 +3130,84 @@
 const lbZoomOut = $( "#lbZoomOut" );
 // Viewer zoom is separate from the Photos grid zoom. Steps: 1x, 1.5x, 2x, 3x. Zoomed photos can be panned by dragging.
 const IMG_ZOOM=[1,1.5,2,3];
-let imgZoom=0,panX=0,panY=0;
+let imgScale=1,panX=0,panY=0;
 function applyImgZoom(animate=true){
   const slide=slideEl("cur");if(!slide)return;
   const el=slide.querySelector("img,video");if(!el)return;
-  const s=IMG_ZOOM[imgZoom],W=window.innerWidth,H=window.innerHeight;
+  const s=imgScale,W=window.innerWidth,H=window.innerHeight;
   // the photo is shown "contained" in the screen; limit panning to the part of the photo that is outside the screen
   const nw=el.naturalWidth||el.videoWidth||W,nh=el.naturalHeight||el.videoHeight||H,ar=nw/nh;
   const fw=Math.min(W,H*ar),fh=Math.min(H,W/ar);
   const maxX=Math.max(0,(fw*s-W)/2),maxY=Math.max(0,(fh*s-H)/2);
-  panX=Math.max(-maxX,Math.min(maxX,panX));panY=Math.max(-maxY,Math.min(maxY,panY));
+  if(s<=1){panX=0;panY=0}else{panX=Math.max(-maxX,Math.min(maxX,panX));panY=Math.max(-maxY,Math.min(maxY,panY))}
   el.style.transition=animate?"transform .2s ease":"none";
-  el.style.transform=s>1?`translate3d(${panX}px,${panY}px,0) scale(${s})`:"";
+  el.style.transform=s<1?`scale(${s})`:(s>1?`translate3d(${panX}px,${panY}px,0) scale(${s})`:"");
   el.style.cursor=s>1?"grab":"";
-  lbZoomIn.disabled=imgZoom>=IMG_ZOOM.length-1;lbZoomOut.disabled=imgZoom<=0;
+  lbZoomIn.disabled=s>=IMG_ZOOM[IMG_ZOOM.length-1]-0.01;lbZoomOut.disabled=s<=1.01;
 }
-function resetImgZoom(){imgZoom=0;panX=0;panY=0;for(const s of document.querySelectorAll("#track .slide")){const el=s.querySelector("img,video");if(el){el.style.transform="";el.style.cursor=""}}applyImgZoom()}
-lbZoomIn.onclick=()=>{if(imgZoom<IMG_ZOOM.length-1){imgZoom++;applyImgZoom()}};
-lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}applyImgZoom()}};
+function resetImgZoom(){imgScale=1;panX=0;panY=0;lbPinch=null;lbPts.clear();for(const s of document.querySelectorAll("#track .slide")){const el=s.querySelector("img,video");if(el){el.style.transform="";el.style.cursor=""}}applyImgZoom(false)}
+lbZoomIn.onclick=()=>{const next=IMG_ZOOM.find(z=>z>imgScale+0.05);if(next){imgScale=next;applyImgZoom(true);if(isPhoneView())$("#lb").classList.add("ui-off")}};
+lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.05);if(prev){imgScale=prev;if(imgScale<=1){panX=0;panY=0}applyImgZoom(true);if(isPhoneView())$("#lb").classList.add("ui-off")}};
 
-// Swipe: the whole track follows your finger, so the neighbour slides in as you drag. On release it finishes or snaps back.
-    let drag = null;
-    const trackEl = $("#track");
-    trackEl.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, dx: 0, t: performance.now(), lock: null, id: e.pointerId, pan: imgZoom>0, px: panX, py: panY } });
+// Swipe, pinch-zoom/pan, and mobile tap-to-hide controls.
+    let drag = null, lbPinch = null, lbJustPinched = false;
+    const trackEl = $("#track"), lbPts = new Map();
+    const lbPinchDist = () => { const v = [...lbPts.values()]; return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) };
+    const lbPinchMid = () => { const v = [...lbPts.values()]; return { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2 } };
+    trackEl.addEventListener("pointerdown", e => {
+      if (e.pointerType === "touch" || isPhoneView()) lbPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (lbPts.size === 2) {
+        drag = null; setTrack(0, false); lbJustPinched = true;
+        lbPinch = { dist: lbPinchDist(), mid: lbPinchMid(), scale: imgScale, px: panX, py: panY };
+        $("#lb").classList.add("ui-off");
+        return;
+      }
+      if (lbPts.size > 2) return;
+      drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), lock: null, id: e.pointerId, pan: imgScale > 1, px: panX, py: panY, touch: e.pointerType === "touch" };
+    });
     trackEl.addEventListener("pointermove", e => {
+      if (lbPts.has(e.pointerId)) lbPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (lbPinch && lbPts.size === 2) {
+        const d = lbPinchDist(), m = lbPinchMid();
+        if (lbPinch.dist > 0) {
+          const next = Math.max(0.5, Math.min(4, lbPinch.scale * (d / lbPinch.dist)));
+          if (next <= 0.78 && lbPinch.scale <= 1.15) {
+            lbPts.clear(); lbPinch = null; drag = null; closeLb(); return;
+          }
+          imgScale = next;
+          panX = lbPinch.px + (m.x - lbPinch.mid.x);
+          panY = lbPinch.py + (m.y - lbPinch.mid.y);
+          applyImgZoom(false);
+          $("#lb").classList.add("ui-off");
+        }
+        e.preventDefault();
+        return;
+      }
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.dx = dx; drag.dy = dy;
       if (drag.pan) { panX = drag.px + dx; panY = drag.py + dy; applyImgZoom(false); e.preventDefault(); return; }
       if (!drag.lock && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) drag.lock = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
-      if (drag.lock === "h") { drag.dx = dx; setTrack(dx, false); e.preventDefault() }
+      if (drag.lock === "h") { setTrack(dx, false); e.preventDefault() }
     });
     const endDrag = e => {
+      if (e) lbPts.delete(e.pointerId);
+      if (lbPinch && lbPts.size < 2) {
+        lbPinch = null;
+        if (imgScale <= 1.03) { imgScale = 1; panX = 0; panY = 0; applyImgZoom(true); }
+        if (!lbPts.size) setTimeout(() => { lbJustPinched = false }, 250);
+        return;
+      }
       if (!drag || (e && e.pointerId !== drag.id)) return;
       const d = drag; drag = null;
       if (d.lock === "h") {
         const W = window.innerWidth, dt = Math.max(1, performance.now() - d.t), v = d.dx / dt;
         const commit = view.length > 1 && (Math.abs(d.dx) > W * .22 || Math.abs(v) > .5);
         settle(commit ? (d.dx < 0 ? 1 : -1) : 0);
+        return;
+      }
+      if (!lbJustPinched && (d.touch || isPhoneView()) && Math.hypot(d.dx, d.dy) < 10 && performance.now() - d.t < 350 && !e?.target?.closest?.("video")) {
+        $("#lb").classList.toggle("ui-off");
       }
     };
     trackEl.addEventListener("pointerup", endDrag);
@@ -3163,7 +3248,7 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
       sel = null; selectionAnchor = null; render();
       toast(done ? `Unshared ${done} item${done > 1 ? "s" : ""}` : "Nothing was unshared", 5000);
     };
-    $("#ss").onclick = async () => { const its = idx.items.filter(i => sel.has(i.id)); if (!its.length) return; if (await ask(`Share ${its.length} item${its.length > 1 ? "s" : ""} with the household? It also appears in the Shared library. Nothing is copied; deleting it from Personal keeps it in Shared, and deleting it from Shared keeps it in Personal.`)) await shareCopies(its) };
+    $("#ss").onclick = async () => { const its = idx.items.filter(i => sel.has(i.id)); if (!its.length) return; if (await ask(`Share ${its.length} item${its.length > 1 ? "s" : ""} with the household? It also appears in the Shared library. Nothing is copied; deleting it from Personal removes it from Shared too, while deleting or unsharing from Shared keeps it in Personal.`)) await shareCopies(its) };
     $("#sd").onclick = async () => { const its = idx.items.filter(i => sel.has(i.id)); if (its.length && await ask(`Move ${its.length} item${its.length > 1 ? "s" : ""} to trash? You can restore them for 30 days.`)) { sel = null; toast("Deleting…"); await remove(its); toast("Deleted") } };
     async function remoteInfo(refresh) { const r = await fetch("/api/household/remote" + (refresh ? "?refresh=1" : ""), { credentials: "same-origin", cache: "no-store" }); if (!r.ok) throw new Error("remote status failed"); return r.json() }
     async function showRemote() {
@@ -3785,7 +3870,7 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
       { sel: "#drv", title: "Settings", text: "Your account, household members, invitations, storage and trash are here." },
       { sel: "#selb", title: "Select", text: "Tap Select, then tap photos or press and hold one and drag across others. Then choose Album, Share or Delete." },
       { sel: "#library", title: "Libraries", text: "Switch between your Personal library and the Shared library for the whole household." },
-      { sel: "#q", title: "Search", text: "Find photos by name or album." },
+      { sel: "#q", title: "Search", text: "Find photos by name, album, or date." },
       { sel: "#tabs", title: "Sections", text: "Photos, Map, Albums and Favourites." },
       { sel: "#refreshBtn", title: "Refresh", text: "Pull in changes made on other devices." },
       { sel: "#fab", title: "Photo Backup & Sync", text: "Choose the photos and videos you want to back up. BlocStash sorts your selection oldest first and shows animated progress with completed and remaining counts. Hide the panel to keep browsing; uploads continue while BlocStash stays open, and minimising may also work. Closing the tab/window or force-quitting stops active uploads. Reopen BlocStash and select the same files again to resume; completed files are recognised. You must select media yourself — the browser cannot automatically discover unselected photos." },

@@ -530,14 +530,16 @@ async function householdApi(req,res,url) {
       const owner=lib==='shared'?(item.ownerId||user.id):user.id;
       const originalName=`o_${item.id}.${item.ext}`;const ownership=household.assetOwners[originalName];
       if(!ownership || (ownership.userId!==user.id && !(lib==='shared' && user.role==='admin'))) return send(res,403,'you do not own this media');
-      // Is the same item still shown in the other library? If so, only this library's entry goes; the files stay.
-      const otherList=lib==='shared'?(household.personal[owner]?.items||[]):household.shared.items;
-      const stillShown=otherList.some(x=>x&&x.id===item.id);
+      // Deleting from Shared keeps any Personal copy (and its files). Deleting from Personal removes it from Shared too.
+      const stillShown=lib==='shared' && (household.personal[owner]?.items||[]).some(x=>x&&x.id===item.id);
       if(lib==='shared' && owner!==user.id && user.role!=='admin') return send(res,403,'cannot trash another member\'s item');
       const moved=[];
-      // Take the item out of THIS library now (don't rely on the client's next save).
+      // Take the item out of THIS library now (and out of Shared too when deleting from Personal).
       if(lib==='shared') household.shared={items:household.shared.items.filter(x=>!(x&&x.id===item.id))};
-      else household.personal[user.id]={items:(household.personal[user.id]?.items||[]).filter(x=>!(x&&x.id===item.id))};
+      else {
+        household.personal[user.id]={items:(household.personal[user.id]?.items||[]).filter(x=>!(x&&x.id===item.id))};
+        household.shared={items:household.shared.items.filter(x=>!(x&&x.id===item.id))};
+      }
       if(stillShown){ household.trash.push({id:newId(),item,files:[],userId:user.id,scope:lib,deleted:Date.now()}); await saveHouse(); return send(res,200,'{}',MIME.json); }
       try { for(const name of names){const stored=`${Date.now()}_${crypto.randomBytes(5).toString('hex')}_${name}`, originalPath=relativeMediaPath(name);try{await fsp.rename(path.join(mediaDir(),originalPath),path.join(trashDir(),stored));moved.push({name,stored,originalPath});}catch(e){if(e.code!=='ENOENT')throw e;}} }
       catch(e){for(const x of moved){const dest=path.join(mediaDir(),x.originalPath||x.name);await fsp.mkdir(path.dirname(dest),{recursive:true});await fsp.rename(path.join(trashDir(),x.stored),dest).catch(()=>{});}throw e;}
@@ -599,7 +601,7 @@ function heicToJpeg(file,side){
     const attempt=i=>{
       const bin=candidates[i], args=bin==='py'?['-3',HEIC_SCRIPT,file,String(side)]:[HEIC_SCRIPT,file,String(side)];
       require('node:child_process').execFile(bin,args,{encoding:'buffer',timeout:60000,maxBuffer:128*1024*1024,windowsHide:true},(err,stdout,stderr)=>{
-        if(err&&err.code==='ENOENT'&&i+1<candidates.length) return attempt(i+1);
+        if(err&&i+1<candidates.length) return attempt(i+1);
         if(err){
           const msg=String(stderr||'');
           const missing=err.code==='ENOENT'||err.code===3||/pillow_heif|No module named/i.test(msg);
@@ -955,11 +957,12 @@ async function repairScan() {
   const trashedNames = new Set((household.trash || []).map(t => t.name).filter(Boolean));
   const registeredPaths = new Set(), lost = [];
   for (const [name, owner] of Object.entries(household.assetOwners || {})) {
-    if (owner && owner.storedPath) registeredPaths.add(path.normalize(owner.storedPath));
+    const rel = owner?.storedPath || name;
+    if (rel) registeredPaths.add(path.normalize(rel));
     const m = /^o_([a-z0-9]{8,64})\.([a-z0-9]{1,5})$/i.exec(name);
     if (!m || !owner || listed.has(m[1]) || trashedNames.has(name)) continue;
-    const st = await fsp.stat(path.join(mediaDir(), owner.storedPath)).catch(() => null);
-    if (st && st.isFile()) lost.push({ id: m[1], ext: m[2].toLowerCase(), owner, size: st.size, mtime: st.mtimeMs });
+    const st = await fsp.stat(path.join(mediaDir(), rel)).catch(() => null);
+    if (st && st.isFile()) lost.push({ id: m[1], ext: m[2].toLowerCase(), owner, rel, size: st.size, mtime: st.mtimeMs });
   }
   const files = []; await walkMedia(mediaDir(), files, 0);
   const unlisted = [];
@@ -982,9 +985,9 @@ async function repairApply(admin) {
     else (household.personal[owner.userId] ||= { items: [] }).items.push(item);
   };
   for (const l of scan.lost) {
-    const rel = l.owner.storedPath, name = path.basename(rel).replace(/__[a-z0-9]{12}(\.[a-z0-9]+)$/i, '$1');
+    const rel = l.rel || l.owner.storedPath || `o_${l.id}.${l.ext}`, name = path.basename(rel).replace(/__[a-z0-9]{12}(\.[a-z0-9]+)$/i, '$1');
     const thumbName = `t_${l.id}.jpg`, thumb = household.assetOwners[thumbName];
-    const hasThumb = !!(thumb && await fsp.stat(path.join(mediaDir(), thumb.storedPath)).then(() => true, () => false));
+    const hasThumb = !!(thumb && await fsp.stat(path.join(mediaDir(), thumb.storedPath || thumbName)).then(() => true, () => false));
     put(l.owner, { id: l.id, ext: l.ext, name, kind: isVideoExt(l.ext) ? 'video' : 'image', size: l.size, taken: takenFromPath(rel, l.mtime), th: hasThumb, album: '', added: Date.now() });
     restored++;
   }
