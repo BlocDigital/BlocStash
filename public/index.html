@@ -3255,7 +3255,7 @@ function applyImgZoom(animate=true){
   const maxX=Math.max(0,(fw*s-W)/2),maxY=Math.max(0,(fh*s-H)/2);
   if(s<=1){panX=0;panY=0}else{panX=Math.max(-maxX,Math.min(maxX,panX));panY=Math.max(-maxY,Math.min(maxY,panY))}
   el.style.transition=animate?"transform .2s ease":"none";
-  el.style.transform=s<1?`scale(${s})`:(s>1?`translate3d(${panX}px,${panY}px,0) scale(${s})`:"");
+  el.style.transform=s>1?`translate3d(${panX}px,${panY}px,0) scale(${s})`:"";
   el.style.cursor=s>1?"grab":"";
   lbZoomIn.disabled=s>=IMG_ZOOM[IMG_ZOOM.length-1]-0.01;lbZoomOut.disabled=s<=1.01;
 }
@@ -3284,10 +3284,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
       if (lbPinch && lbPts.size === 2) {
         const d = lbPinchDist(), m = lbPinchMid();
         if (lbPinch.dist > 0) {
-          const next = Math.max(0.5, Math.min(4, lbPinch.scale * (d / lbPinch.dist)));
-          if (next <= 0.78 && lbPinch.scale <= 1.15) {
-            lbPts.clear(); lbPinch = null; drag = null; closeLb(); return;
-          }
+          const next = Math.max(1, Math.min(4, lbPinch.scale * (d / lbPinch.dist)));
           imgScale = next;
           panX = lbPinch.px + (m.x - lbPinch.mid.x);
           panY = lbPinch.py + (m.y - lbPinch.mid.y);
