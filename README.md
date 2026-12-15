@@ -302,11 +302,11 @@ Open your **Personal** library, select photos or videos (or all the photos in an
 - **Nothing is copied.** Shared items point to the same files, so sharing uses no extra disk space.
 - The item stays in your Personal library. Sharing an item that is already shared does nothing.
 
-Deleting works per library:
+Deleting and unsharing:
 
-- **Delete from Personal:** the item leaves Personal and stays in Shared. Its files are kept.
+- **Delete from Personal:** the item is removed from Personal and from Shared too, and its files move to the trash (recoverable for 30 days).
 - **Delete from Shared:** the item leaves Shared and stays in Personal. Its files are kept.
-- **Delete from both:** the files move to the trash. Restore is possible for 30 days, while the files are still there.
+- **Delete from Trash:** permanently deletes the item from storage (or automatically after 30 days).
 
 To take an item out of Shared without deleting your copy, open **Shared**, select it, and tap **Unshare**. Unshare appears only for items you shared (or for the administrator). If the item is no longer in your Personal library either, unsharing sends its files to the trash, where they can be restored for 30 days.
 
