@@ -363,7 +363,7 @@ async function householdApi(req,res,url) {
       if(user.role!=='admin') return send(res,403,'admin required');
       try { await assertStorageReady() } catch(e) { return send(res,503,e.message) }
       const scan=await repairScan();
-      return send(res,200,JSON.stringify({lost:scan.lost.length,unlisted:scan.unlisted.length}),MIME.json,{'Cache-Control':'no-store'});
+      return send(res,200,JSON.stringify({lost:scan.lost.length,unlisted:scan.unlisted.length,missingGeo:scan.missingGeo.length}),MIME.json,{'Cache-Control':'no-store'});
     }
     if (p === '/api/household/repair' && method === 'POST') {
       if(user.role!=='admin') return send(res,403,'admin required');
@@ -949,11 +949,44 @@ async function walkMedia(dir, out, depth) {
 }
 // lost: originals the server received and recorded but that no library lists.
 // unlisted: media files in the storage folder that the server has no record of.
+const EXIF_SCRIPT = path.join(__dirname, 'exif_gps.py');
+function readExifBatch(paths) {
+  const unique = [...new Set(paths.filter(Boolean))];
+  if (!unique.length) return Promise.resolve(new Map());
+  return new Promise(resolve => {
+    const candidates = process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'];
+    const attempt = i => {
+      const bin = candidates[i], args = bin === 'py' ? ['-3', EXIF_SCRIPT] : [EXIF_SCRIPT];
+      const child = require('node:child_process').execFile(bin, args, { encoding: 'utf8', timeout: 120000, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
+        if (err && i + 1 < candidates.length) return attempt(i + 1);
+        const map = new Map();
+        if (!err && stdout) {
+          for (const line of stdout.split(/\r?\n/)) {
+            if (!line) continue;
+            try { const row = JSON.parse(line); if (row && row.path) map.set(row.path, row) } catch { }
+          }
+        }
+        resolve(map);
+      });
+      child.stdin.end(unique.join('\n') + '\n');
+    };
+    attempt(0);
+  });
+}
 async function repairScan() {
-  const listed = new Set(), note = it => { if (it && it.id) listed.add(it.id) };
+  const listed = new Set(), missingById = new Map();
+  const note = it => {
+    if (!it || !it.id) return;
+    listed.add(it.id);
+    if (it.kind === 'image' && it.lat == null && !it.geoChecked && it.ext) {
+      let g = missingById.get(it.id);
+      if (!g) { g = { id: it.id, ext: it.ext, items: [] }; missingById.set(it.id, g) }
+      g.items.push(it);
+    }
+  };
   for (const u of Object.values(household.personal || {})) for (const it of (u.items || [])) note(it);
   for (const it of (household.shared?.items || [])) note(it);
-  for (const t of household.trash || []) if (t.item) note(t.item);
+  for (const t of household.trash || []) if (t.item && t.item.id) listed.add(t.item.id);
   const trashedNames = new Set((household.trash || []).map(t => t.name).filter(Boolean));
   const registeredPaths = new Set(), lost = [];
   for (const [name, owner] of Object.entries(household.assetOwners || {})) {
@@ -967,7 +1000,13 @@ async function repairScan() {
   const files = []; await walkMedia(mediaDir(), files, 0);
   const unlisted = [];
   for (const f of files) { const rel = path.normalize(path.relative(mediaDir(), f)); if (!registeredPaths.has(rel)) unlisted.push(rel) }
-  return { lost, unlisted };
+  const missingGeo = [];
+  for (const g of missingById.values()) {
+    const full = mediaFile(`o_${g.id}.${g.ext}`);
+    const st = await fsp.stat(full).catch(() => null);
+    if (st && st.isFile()) missingGeo.push({ ...g, full });
+  }
+  return { lost, unlisted, missingGeo };
 }
 const takenFromPath = (rel, mtime) => {
   const m = /(\d{4})[\\/](\d{1,2})[\\/][^\\/]+$/.exec(rel);
@@ -977,9 +1016,15 @@ const takenFromPath = (rel, mtime) => {
 };
 async function repairApply(admin) {
   const scan = await repairScan();
-  if (!scan.lost.length && !scan.unlisted.length) return { restored: 0, adopted: 0 };
+  if (!scan.lost.length && !scan.unlisted.length && !scan.missingGeo.length) return { restored: 0, adopted: 0, located: 0 };
   await fsp.copyFile(HOUSE, `${HOUSE}.before-repair-${Date.now()}`).catch(() => { });
-  let restored = 0, adopted = 0;
+  const exifPaths = [
+    ...scan.lost.filter(l => !isVideoExt(l.ext)).map(l => path.join(mediaDir(), l.rel || l.owner.storedPath || `o_${l.id}.${l.ext}`)),
+    ...scan.unlisted.filter(rel => !isVideoExt(path.extname(rel).slice(1))).map(rel => path.join(mediaDir(), rel)),
+    ...scan.missingGeo.map(g => g.full)
+  ];
+  const exifMap = await readExifBatch(exifPaths);
+  let restored = 0, adopted = 0, located = 0;
   const put = (owner, item) => {
     if (owner.scope === 'shared') { item.ownerId = owner.userId; (household.shared ||= { items: [] }).items.push(item) }
     else (household.personal[owner.userId] ||= { items: [] }).items.push(item);
@@ -988,22 +1033,41 @@ async function repairApply(admin) {
     const rel = l.rel || l.owner.storedPath || `o_${l.id}.${l.ext}`, name = path.basename(rel).replace(/__[a-z0-9]{12}(\.[a-z0-9]+)$/i, '$1');
     const thumbName = `t_${l.id}.jpg`, thumb = household.assetOwners[thumbName];
     const hasThumb = !!(thumb && await fsp.stat(path.join(mediaDir(), thumb.storedPath || thumbName)).then(() => true, () => false));
-    put(l.owner, { id: l.id, ext: l.ext, name, kind: isVideoExt(l.ext) ? 'video' : 'image', size: l.size, taken: takenFromPath(rel, l.mtime), th: hasThumb, album: '', added: Date.now() });
+    const ex = exifMap.get(path.join(mediaDir(), rel));
+    const item = { id: l.id, ext: l.ext, name, kind: isVideoExt(l.ext) ? 'video' : 'image', size: l.size, taken: ex?.taken || takenFromPath(rel, l.mtime), th: hasThumb, album: '', added: Date.now() };
+    if (ex?.lat != null && ex?.lng != null) { item.lat = ex.lat; item.lng = ex.lng }
+    if (ex) item.geoChecked = true;
+    put(l.owner, item);
     restored++;
   }
   for (const rel of scan.unlisted) {
     const ext = path.extname(rel).slice(1).toLowerCase();
     if (!/^[a-z0-9]{1,5}$/.test(ext)) continue;
-    const st = await fsp.stat(path.join(mediaDir(), rel)).catch(() => null); if (!st || !st.isFile()) continue;
+    const full = path.join(mediaDir(), rel);
+    const st = await fsp.stat(full).catch(() => null); if (!st || !st.isFile()) continue;
     const seg = (/^users[\\/]([^\\/]+)[\\/]/.exec(rel) || [])[1];
     const owner = (seg && (household.users || []).find(u => safeFolder(u.username) === seg)) || admin;
     const id = newId(), name = path.basename(rel);
+    const ex = exifMap.get(full);
+    const item = { id, ext, name: name.slice(0, 500), kind: isVideoExt(ext) ? 'video' : 'image', size: st.size, taken: ex?.taken || takenFromPath(rel, st.mtimeMs), th: false, album: '', added: Date.now() };
+    if (ex?.lat != null && ex?.lng != null) { item.lat = ex.lat; item.lng = ex.lng }
+    if (ex) item.geoChecked = true;
     household.assetOwners[`o_${id}.${ext}`] = { scope: 'personal', userId: owner.id, storedPath: rel };
-    put({ scope: 'personal', userId: owner.id }, { id, ext, name: name.slice(0, 500), kind: isVideoExt(ext) ? 'video' : 'image', size: st.size, taken: takenFromPath(rel, st.mtimeMs), th: false, album: '', added: Date.now() });
+    put({ scope: 'personal', userId: owner.id }, item);
     adopted++;
   }
+  for (const g of scan.missingGeo) {
+    const ex = exifMap.get(g.full);
+    if (!ex) continue;
+    let found = false;
+    for (const it of g.items) {
+      it.geoChecked = true;
+      if (ex.lat != null && ex.lng != null) { it.lat = ex.lat; it.lng = ex.lng; found = true }
+    }
+    if (found) located++;
+  }
   await saveHouse();
-  return { restored, adopted };
+  return { restored, adopted, located };
 }
 
 // ---- Thumbnails: made once, saved to disk, shared by scrolling requests and the background job.

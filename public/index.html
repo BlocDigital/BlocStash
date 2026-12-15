@@ -307,6 +307,13 @@
       font-weight: 700
     }
 
+    #crumb .chip.add-chip {
+      background: var(--surf);
+      border: 1px dashed var(--sun);
+      color: var(--ink);
+      font-weight: 600
+    }
+
     #crumb .crumb-count {
       margin-left: auto;
       font-size: 13px;
@@ -378,7 +385,52 @@
       height: 100%;
       object-fit: cover;
       display: block;
-      transition: transform .45s cubic-bezier(.2, .7, .2, 1)
+      transition: transform .45s cubic-bezier(.2, .7, .2, 1), opacity .2s ease
+    }
+
+    @keyframes tileShimmer {
+      0% { background-position: 100% 0 }
+      100% { background-position: -100% 0 }
+    }
+
+    @keyframes spinTiny {
+      to { transform: rotate(360deg) }
+    }
+
+    .tile.loading,
+    .tile.skel,
+    .zc .cv.loading,
+    .alb .cv.loading {
+      background: linear-gradient(110deg, var(--line) 25%, rgba(255, 255, 255, .14) 50%, var(--line) 75%);
+      background-size: 200% 100%;
+      animation: tileShimmer 1.3s ease-in-out infinite;
+    }
+
+    .tile.loading::after,
+    .zc .cv.loading::after,
+    .alb .cv.loading::after,
+    #track .slide.loading::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, .25);
+      border-top-color: rgba(255, 255, 255, .85);
+      animation: spinTiny .7s linear infinite;
+      pointer-events: none;
+    }
+
+    .tile.loading img,
+    .zc .cv.loading img,
+    .alb .cv.loading img {
+      opacity: 0;
+    }
+
+    .tile.skel {
+      pointer-events: none;
     }
 
     @media (hover:hover) {
@@ -2478,7 +2530,7 @@
     <header>
       <div class="header-left">
         <h1>BlocStash<span id="logoSquare" aria-hidden="true"></span><span id="versionBadge"
-            aria-label="Version 4.3">v4.3</span></h1><span id="meta"></span><select id="library"
+            aria-label="Version 4.4">v4.4</span></h1><span id="meta"></span><select id="library"
           aria-label="Library">
           <option value="personal">Personal</option>
           <option value="shared">Shared</option>
@@ -2823,7 +2875,50 @@
       }
       return v;
     }
-    function vis() { const s = q.toLowerCase(); return idx.items.filter(i => (!album || i.album === album) && (tab !== "fav" || i.fav) && (!s || i.name.toLowerCase().includes(s) || (i.album || "").toLowerCase().includes(s) || dateText(when(i)).includes(s))).sort((a, b) => when(b) - when(a)) }
+    let searchFilters = [], placeCache = {};
+    try { placeCache = JSON.parse(LS.getItem("stash.places") || "{}") || {} } catch { placeCache = {} }
+    const coordKey = i => `${Number(i.lat).toFixed(2)},${Number(i.lng).toFixed(2)}`;
+    const locText = i => {
+      if (i.lat == null || i.lng == null) return "";
+      const k = coordKey(i), cached = placeCache[k] || "";
+      return `${i.lat.toFixed(4)}, ${i.lng.toFixed(4)} ${i.lat.toFixed(4)},${i.lng.toFixed(4)} ${i.place || ""} ${cached}`.toLowerCase();
+    };
+    let placeQueueRunning = false;
+    async function fillPlaceCache() {
+      if (placeQueueRunning) return;
+      placeQueueRunning = true;
+      try {
+        for (;;) {
+          if (!q && !searchFilters.length) break;
+          const pending = [];
+          const seen = new Set();
+          for (const i of idx.items) {
+            if (i.lat == null || i.lng == null) continue;
+            const k = coordKey(i);
+            if (k in placeCache || seen.has(k)) continue;
+            seen.add(k); pending.push({ key: k, lat: i.lat, lng: i.lng });
+          }
+          if (!pending.length) break;
+          const next = pending[0];
+          try {
+            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(next.lat)}&lon=${encodeURIComponent(next.lng)}&zoom=14`, { headers: { "Accept-Language": navigator.language || "en" } });
+            if (!r.ok) { placeCache[next.key] = ""; break }
+            const d = await r.json(), a = d.address || {};
+            const parts = [a.suburb || a.neighbourhood, a.city || a.town || a.village || a.county, a.state, a.country, d.display_name].filter(Boolean);
+            placeCache[next.key] = [...new Set(parts)].join(" ").toLowerCase();
+            try { LS.setItem("stash.places", JSON.stringify(placeCache)) } catch { }
+            const active = [...searchFilters, ...(q ? [q] : [])].map(x => x.toLowerCase());
+            if (active.some(s => placeCache[next.key].includes(s))) render();
+          } catch { break }
+          await new Promise(r => setTimeout(r, 1100));
+        }
+      } finally { placeQueueRunning = false }
+    }
+    function vis() {
+      const terms = [...searchFilters, ...(q ? [q] : [])].map(x => x.toLowerCase());
+      if (terms.length) fillPlaceCache();
+      return idx.items.filter(i => (!album || i.album === album) && (tab !== "fav" || i.fav) && terms.every(s => i.name.toLowerCase().includes(s) || (i.album || "").toLowerCase().includes(s) || dateText(when(i)).includes(s) || locText(i).includes(s))).sort((a, b) => when(b) - when(a));
+    }
     // Desktop drag selection rectangle; modifier-click selection remains available.
     const marquee = document.getElementById("selectionMarquee");
     let dragSelect = null, suppressTileClick = false;
@@ -2876,9 +2971,23 @@
     document.addEventListener("pointercancel", endTouchPress, { passive: true });
     document.addEventListener("touchmove", e => { if (dragSelect && dragSelect.touch) e.preventDefault() }, { passive: false });
 
+    const bindImgLoad = (box, im) => {
+      box.classList.add("loading");
+      const done = () => box.classList.remove("loading");
+      im.addEventListener("load", done, { once: true });
+      im.addEventListener("error", done, { once: true });
+      if (im.complete && im.naturalWidth) done();
+    };
+    function showGridSkeleton(n = 18) {
+      const m = $("#main"); if (!m) return;
+      resetTiles(); m.textContent = "";
+      const g = el("div", tab === "photos" && zoomLevel === 1 ? "grid dense" : "grid");
+      for (let i = 0; i < n; i++) g.append(el("div", "tile skel"));
+      m.append(g);
+    }
     function tile(it, list, i) {
       const b = el("button", "tile" + (sel && sel.has(it.id) ? " sel" : "")); b.setAttribute("aria-label", it.name); b.dataset.id = it.id;
-      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.decoding = "async"; im._load = () => U(it, 1).then(u => { im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))); im._i = i; gridTiles[i] = im; io.observe(im); im.onerror = () => heicRetry(im, it, 480); b.append(im) } else b.append(el("span", "ph", "▶"));
+      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.decoding = "async"; bindImgLoad(b, im); im._load = () => U(it, 1).then(u => { im.src = u }).catch(() => { b.classList.remove("loading"); im.replaceWith(el("span", "ph", "▢")) }); im._i = i; gridTiles[i] = im; io.observe(im); im.onerror = () => heicRetry(im, it, 480); b.append(im) } else b.append(el("span", "ph", "▶"));
       if (it.kind === "video") b.append(el("span", "vb", "▶")); if (it.fav) b.append(el("span", "hb", "♥"));
       if (sel) b.append(el("span", "tick", sel.has(it.id) ? "✓" : ""));
       b.onclick = e => {
@@ -2904,7 +3013,6 @@
       const m = $("#main"); resetTiles(); m.textContent = "";
       let items = list;
       if (zoomFocus) items = items.filter(it => { const d = new Date(when(it)); return d.getFullYear() === zoomFocus.y && (zoomFocus.m == null || d.getMonth() === zoomFocus.m) });
-      if (zoomFocus) { const chip = el("button", "chip", zoomFocus.m != null ? `${new Date(zoomFocus.y, zoomFocus.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}  ✕` : `${zoomFocus.y}  ✕`); chip.onclick = () => { zoomFocus = null; render() }; $("#crumb").append(chip) }
       if (zoomLevel === 1) denseGrid(items);
       else cardGrid(items, zoomLevel === 2 ? "month" : "year");
       return items;
@@ -2927,7 +3035,8 @@
       const wrap = el("div", "zc-grid");
       for (const g of groups.values()) {
         const b = el("button", "zc " + kind), cv = el("div", "cv"), img = el("img"); img.alt = ""; img.decoding = "async";
-        Promise.resolve(U(g.cover, 1)).then(u => { img.src = u }).catch(() => { });
+        bindImgLoad(cv, img);
+        Promise.resolve(U(g.cover, 1)).then(u => { img.src = u }).catch(() => cv.classList.remove("loading"));
         cv.append(img);
         const label = kind === "year" ? String(g.y) : new Date(g.y, g.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
         b.append(cv, el("b", "", label), el("span", "", `${g.n} ${g.n === 1 ? "photo" : "photos"}`));
@@ -2996,7 +3105,7 @@
       if (!ns.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", "No albums yet"), "Choose Select, pick some photos, then tap Album."); m.append(e); return }
       const g = el("div", "albums"); for (const n of ns) {
         const its = idx.items.filter(i => i.album === n).sort((a, b) => when(b) - when(a)), b = el("button", "alb"), cv = el("div", "cv");
-        if (its[0]) { const im = el("img"); im.loading = "lazy"; im.decoding = "async"; U(its[0], 1).then(u => { im.src = u }).catch(() => { }); im.alt = ""; cv.append(im) } b.append(cv, el("b", "", n), el("span", "", its.length + " item" + (its.length === 1 ? "" : "s")));
+        if (its[0]) { const im = el("img"); im.loading = "lazy"; im.decoding = "async"; bindImgLoad(cv, im); U(its[0], 1).then(u => { im.src = u }).catch(() => cv.classList.remove("loading")); im.alt = ""; cv.append(im) } b.append(cv, el("b", "", n), el("span", "", its.length + " item" + (its.length === 1 ? "" : "s")));
         b.onclick = () => { album = n; tab = "photos"; render() }; g.append(b)
       } m.append(g)
     }
@@ -3031,13 +3140,17 @@
       $("#bar").hidden = tab !== "photos" && tab !== "fav"; $("#zoomBar").hidden = tab !== "photos"; updateZoomBar(); $("#tabs").hidden = !!sel; $("#selbar").hidden = !sel; $("#fab").hidden = !!sel || tab === "map" || tab === "albums";
       $("#selb").hidden = tab === "map" || tab === "albums"; $("#ss").hidden = !(cfg && cfg.mode === "household" && cfg.scope === "personal"); $("#su").hidden = !(cfg && cfg.mode === "household" && cfg.scope === "shared" && [...(sel || [])].every(id => { const it = idx.items.find(i => i.id === id); return !!it && (it.ownerId === cfg.user.id || cfg.user.role === "admin") })); $("#selb").textContent = sel ? "Done" : "Select"; if (sel) { $("#sn").textContent = sel.size + " selected"; $("#sall").textContent = view.length && view.every(it => sel.has(it.id)) ? "Select none" : "Select all"; }
       $("#meta").textContent = (cfg.mode === "household" ? (cfg.scope === "shared" ? "Shared · " : "Personal · ") : "") + (idx.items.length ? `${idx.items.length} ${idx.items.length === 1 ? "memory" : "memories"} · ${fmt(idx.items.reduce((n, i) => n + (i.size || 0), 0))}` : "Your happy place");
-      const cr = $("#crumb"); cr.textContent = ""; if (album) { const c = el("button", "chip", "Album: " + album + "  ✕"); c.onclick = () => { album = ""; render() }; cr.append(c) }
+      const cr = $("#crumb"); cr.textContent = "";
+      if (album) { const c = el("button", "chip", "Album: " + album + "  ✕"); c.onclick = () => { album = ""; render() }; cr.append(c) }
+      if (tab === "photos" && zoomLevel > 0 && zoomFocus) { const chip = el("button", "chip", zoomFocus.m != null ? `${new Date(zoomFocus.y, zoomFocus.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}  ✕` : `${zoomFocus.y}  ✕`); chip.onclick = () => { zoomFocus = null; render() }; cr.append(chip) }
+      for (const f of searchFilters) { const c = el("button", "chip", `${f}  ✕`); c.onclick = () => { searchFilters = searchFilters.filter(x => x !== f); render() }; cr.append(c) }
+      if (q && (tab === "photos" || tab === "fav")) { const c = el("button", "chip add-chip", `+ Filter: ${q}`); c.onclick = () => addSearchFilter(q); cr.append(c) }
       if (tab === "map") drawMap(); else {
         $("#map").style.display = "none";
         if (tab === "albums") albums();
         else {
           const shown = grid(vis()) || [];
-          if (q || album || (tab === "photos" && zoomFocus) || tab === "fav") {
+          if (q || searchFilters.length || album || (tab === "photos" && zoomFocus) || tab === "fav") {
             cr.append(el("span", "crumb-count", `${shown.length} ${shown.length === 1 ? "memory" : "memories"} · ${fmt(shown.reduce((n, i) => n + (i.size || 0), 0))}`));
           }
         }
@@ -3049,26 +3162,27 @@
     const modIdx = n => view.length ? ((n % view.length) + view.length) % view.length : 0;
     // Puts the photo or video for one index into a slide. If the slide already shows that index, nothing is reloaded.
     function fillSlide(slide, idx) {
-      const it = view[idx]; if (!it) { slide.textContent = ""; slide.dataset.idx = ""; return }
+      const it = view[idx]; if (!it) { slide.textContent = ""; slide.dataset.idx = ""; slide.classList.remove("loading"); return }
       if (slide.dataset.idx === String(idx) && slide.firstChild) return;
-      slide.dataset.idx = String(idx); slide.textContent = "";
+      slide.dataset.idx = String(idx); slide.textContent = ""; slide.classList.add("loading");
       let e;
-      if (it.kind === "video") { e = el("video"); e.playsInline = true; e.controls = true; e.preload = "metadata"; e.onended = () => { if (show) step(1) } }
+      if (it.kind === "video") { e = el("video"); e.playsInline = true; e.controls = true; e.preload = "metadata"; e.addEventListener("loadeddata", () => slide.classList.remove("loading"), { once: true }); e.addEventListener("error", () => slide.classList.remove("loading"), { once: true }); e.onended = () => { if (show) step(1) } }
       else { e = el("img"); e.decoding = "async"; e.alt = it.name; e.draggable = false }
       const isHeic = /\.(heic|heif)$/i.test(it.name || "") || /^(heic|heif)$/i.test(it.ext || "");
       if (e.tagName === "IMG") {
         // Full photo first; if the browser cannot show it (for example a HEIC photo without the converter), show the preview and say why
         e.addEventListener("error", async () => {
-          if (slide.dataset.idx !== String(idx) || e.dataset.fellBack) return;
+          if (slide.dataset.idx !== String(idx) || e.dataset.fellBack) { slide.classList.remove("loading"); return }
           e.dataset.fellBack = "1";
           if (isHeicItem(it)) { try { e.src = await heicFallback(it, 0); return } catch (err) { /* fall through to the preview */ } }
-          try { e.src = await U(it, 1) } catch (err) { e.alt = "Photo could not be shown"; }
+          try { e.src = await U(it, 1); return } catch (err) { e.alt = "Photo could not be shown"; }
+          slide.classList.remove("loading");
           const note = el("div", "lbnote", isHeic ? "This HEIC photo can't be shown full size on this computer. Showing the preview. To fix it, install pillow-heif (see README, HEIC photos)." : "The full-size photo could not be shown. Showing the preview.");
           slide.append(note);
         });
       }
-      U(it).then(u => { if (e.isConnected) e.src = u }).catch(() => toast("Couldn't load this item"));
-      if (e.tagName === "IMG") e.addEventListener("load", () => { if (slide.dataset.idx === String(idx) && imgScale > 1) applyImgZoom(false) });
+      U(it).then(u => { if (e.isConnected) e.src = u }).catch(() => { slide.classList.remove("loading"); toast("Couldn't load this item") });
+      if (e.tagName === "IMG") e.addEventListener("load", () => { slide.classList.remove("loading"); if (slide.dataset.idx === String(idx) && imgScale > 1) applyImgZoom(false) });
       slide.append(e);
     }
     // The three slides always hold the previous, current and next item, so the neighbours are ready before you move.
@@ -3109,7 +3223,7 @@
     }
     const step = d => { if (view.length > 1) settle(d) };
     function stopShow() { if (show) clearTimeout(show.t); show = null; $("#ls").textContent = "Slideshow" }
-    function closeLb() { stopShow(); $("#lb").classList.remove("open"); $("#lb").classList.remove("ui-off"); setTrack(0, false); for (const s of document.querySelectorAll("#track .slide")) { s.textContent = ""; s.dataset.idx = "" } render() }
+    function closeLb() { stopShow(); $("#lb").classList.remove("open"); $("#lb").classList.remove("ui-off"); setTrack(0, false); for (const s of document.querySelectorAll("#track .slide")) { s.textContent = ""; s.dataset.idx = ""; s.classList.remove("loading") } render() }
     $("#lc").onclick = closeLb; $("#lp").onclick = () => step(-1); $("#ln").onclick = () => step(1);
     $("#ls").onclick = () => { if (show) stopShow(); else { show = { t: 0 }; $("#ls").textContent = "Pause"; paint() } };
     $("#lf").onclick = () => { const it = view[cur]; it.fav = !it.fav; save(); paint() };
@@ -3217,7 +3331,20 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
 
     // ---- tabs, search, select
     const nav = $("#tabs"); TABS.forEach(([t, l, p]) => { const b = el("button"); b.dataset.t = t; b.innerHTML = `<svg viewBox="0 0 24 24">${p}</svg>`; b.append(l); b.onclick = () => { tab = t; pick = null; render() }; nav.append(b) });
-    $("#q").oninput = e => { q = e.target.value.trim(); render() };
+    function addSearchFilter(term) {
+      const t = String(term || "").trim(); if (!t) return;
+      if (!searchFilters.some(x => x.toLowerCase() === t.toLowerCase())) searchFilters.push(t);
+      q = ""; $("#q").value = ""; render();
+    }
+    $("#q").oninput = e => {
+      const raw = e.target.value;
+      if (/\s$/.test(raw) && raw.trim()) { addSearchFilter(raw.trim()); return }
+      q = raw.trim(); render();
+    };
+    $("#q").onkeydown = e => {
+      if (e.key === "Enter" && $("#q").value.trim()) { e.preventDefault(); addSearchFilter($("#q").value.trim()) }
+      else if (e.key === "Backspace" && !$("#q").value && searchFilters.length) { searchFilters.pop(); render() }
+    };
     $("#selb").onclick = () => { sel = sel ? null : new Set(); selectionAnchor = null; render() }; $("#sx").onclick = () => { sel = null; selectionAnchor = null; render() };
     $("#sall").onclick = () => { if (!sel) return; const all = view.length && view.every(it => sel.has(it.id)); if (all) view.forEach(it => sel.delete(it.id)); else view.forEach(it => sel.add(it.id)); selectionAnchor = view[0]?.id || null; render() };
     document.addEventListener("keydown", e => { if (!sel || $("#lb").classList.contains("open") || $("#dlg").classList.contains("open")) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); view.forEach(it => sel.add(it.id)); selectionAnchor = view[0]?.id || null; render() } if (e.key === "Escape") { sel = null; selectionAnchor = null; render() } });
@@ -3762,21 +3889,27 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
       try {
         const r = await fetch("/api/household/repair-check", { credentials: "same-origin", cache: "no-store" });
         if (!r.ok) return;
-        const d = await r.json(), total = d.lost + d.unlisted;
-        if (!total || repairAsked === d.lost + "|" + d.unlisted) return;
-        repairAsked = d.lost + "|" + d.unlisted;
-        const body = [el("p", "", `BlocStash found ${total} file${total === 1 ? "" : "s"} in the storage folder that ${total === 1 ? "is" : "are"} missing from the gallery.`)];
+        const d = await r.json(), missingGeo = d.missingGeo || 0, total = d.lost + d.unlisted + missingGeo;
+        const key = `${d.lost}|${d.unlisted}|${missingGeo}`;
+        if (!total || repairAsked === key) return;
+        repairAsked = key;
+        const body = [];
+        if (d.lost + d.unlisted) body.push(el("p", "", `BlocStash found ${d.lost + d.unlisted} file${d.lost + d.unlisted === 1 ? "" : "s"} in the storage folder that ${d.lost + d.unlisted === 1 ? "is" : "are"} missing from the gallery.`));
         if (d.lost) body.push(el("p", "", `${d.lost} ${d.lost === 1 ? "was" : "were"} uploaded but never saved to the library list.`));
         if (d.unlisted) body.push(el("p", "", `${d.unlisted} ${d.unlisted === 1 ? "is" : "are"} in the folder but BlocStash has no record of ${d.unlisted === 1 ? "it" : "them"}.`));
-        body.push(el("p", "", "Repair adds them back to the gallery. Nothing is deleted or moved, and a backup copy of the library record is saved first."));
+        if (missingGeo) body.push(el("p", "", `${missingGeo} ${missingGeo === 1 ? "photo is" : "photos are"} missing map location and can be checked for EXIF GPS data.`));
+        body.push(el("p", "", "Repair updates the gallery record without deleting or moving files, and saves a backup copy first."));
         const ok = await modal("Repair the gallery?", body, [["Not now", null], ["Repair gallery", true, "pri"]]);
         if (!ok) return;
         toast("Repairing the gallery…", 60000);
         const rr = await fetch("/api/household/repair", { method: "POST", credentials: "same-origin" });
         if (!rr.ok) { toast((await rr.text()) || "Repair failed", 6000); return }
-        const res = await rr.json(), n = (res.restored || 0) + (res.adopted || 0);
+        const res = await rr.json(), n = (res.restored || 0) + (res.adopted || 0), loc = res.located || 0;
         await load(); sel = null; render();
-        toast(n ? `Restored ${n} item${n === 1 ? "" : "s"} to the gallery` : "Nothing needed repair", 6000);
+        const parts = [];
+        if (n) parts.push(`restored ${n} item${n === 1 ? "" : "s"}`);
+        if (loc) parts.push(`added location to ${loc} photo${loc === 1 ? "" : "s"}`);
+        toast(parts.length ? `Gallery repaired: ${parts.join(", ")}` : "Checked gallery — no new locations or missing items found", 6000);
       } catch (e) { /* the check is optional; ignore network errors */ }
       finally { repairBusy = false }
     }
@@ -3817,7 +3950,8 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
     async function authScreen() { cfg = null; LS.removeItem("stash.cfg"); $("#app").hidden = true; $("#conn").hidden = false; try { const r = await fetch('/api/auth/status', { cache: 'no-store' }); const state = await r.json(); authSetup = state.setup; $("#authintro").textContent = authSetup ? "Create the household administrator account. This account manages members and shared content, not private libraries." : "Sign in to your household BlocStash account."; const invite = new URLSearchParams(location.search).get('invite'); if (invite) { authSetup = false; $("#authintro").textContent = "Join this BlocStash household. Choose your own username and password."; $("#go").textContent = "Join household"; $("#cf").dataset.invite = invite; } else { $("#cf").dataset.invite = ""; $("#go").textContent = authSetup ? "Create household" : "Sign in"; } $("#recoveryBtn").hidden = authSetup || !!invite; $("#password").autocomplete = authSetup ? "new-password" : "current-password"; } catch (e) { $("#err").textContent = "Cannot reach the BlocStash server. Start it on your PC and open its local address." } }
     $("#recoveryBtn").onclick = async () => { const values = await secretPrompt("Recover your BlocStash account", [{ label: "Username", type: "text" }, { label: "Personal or master recovery key", type: "text" }, { label: "New password" }, { label: "Confirm new password" }]); if (!values) return; if (values[2].length < 12) { toast("New password must be at least 12 characters"); return } if (values[2] !== values[3]) { toast("New passwords do not match"); return } try { const r = await fetch("/api/auth/recover", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ username: values[0], recoveryKey: values[1], newPassword: values[2] }) }); if (!r.ok) { $("#err").textContent = await r.text(); return } $("#err").textContent = "Password reset. Sign in with your new password."; $("#username").value = values[0]; $("#password").value = ""; } catch (e) { $("#err").textContent = "Could not contact the BlocStash server." } };
     $("#cf").onsubmit = async e => { e.preventDefault(); const body = { username: $("#username").value.trim(), password: $("#password").value, rememberDays: $("#remember").checked ? 30 : 1 }; try { const r = await fetch($("#cf").dataset.invite ? '/api/household/join' : (authSetup ? '/api/auth/setup' : '/api/auth/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify($("#cf").dataset.invite ? { ...body, code: $("#cf").dataset.invite } : body) }); if (!r.ok) { $("#err").textContent = await r.text(); return } const data = await r.json(); cfg = { mode: 'household', scope: 'personal', user: data.user }; LS.setItem('stash.cfg', JSON.stringify(cfg)); $("#password").value = ''; await boot() } catch (x) { $("#err").textContent = "Could not connect to BlocStash. Check that the server is running." } };
-    $("#library").onchange = async () => { if (cfg?.mode !== 'household') return; cfg.scope = $("#library").value; LS.setItem('stash.cfg', JSON.stringify(cfg)); album = ''; sel = null; await load(); render() };
+    let loadSeq = 0;
+    $("#library").onchange = async () => { if (cfg?.mode !== 'household') return; cfg.scope = $("#library").value; LS.setItem('stash.cfg', JSON.stringify(cfg)); album = ''; sel = null; const seq = ++loadSeq; showGridSkeleton(); await load(); if (seq === loadSeq) render() };
     $("#refreshBtn").onclick = async () => { const b = $("#refreshBtn"); if (!cfg || b.disabled) return; b.disabled = true; try { await load(); sel = null; render(); toast("Library refreshed"); checkRepair() } catch (e) { toast("Could not refresh the library. Check your connection.", 5000) } finally { b.disabled = false } };
     function showConnection(message) {
       root = null; files = null;
@@ -3846,7 +3980,9 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
         }
       }
       $("#conn").hidden = !!cfg; $("#app").hidden = !cfg; if (!cfg) return;
-      try { await load() } catch (e) { toast(cfg.mode === "folder" ? "Can’t read this folder. Check that it still exists and is accessible." : "Can’t reach your drive") } render(); maybeStartTour();
+      showGridSkeleton();
+      const seq = ++loadSeq;
+      try { await load() } catch (e) { toast(cfg.mode === "folder" ? "Can’t read this folder. Check that it still exists and is accessible." : "Can’t reach your drive") } if (seq === loadSeq) render(); maybeStartTour();
       readSyncQueue().then(q => { if (q?.files?.some(x => x.status !== "done")) { const done = q.files.filter(x => x.status === "done").length, skipped = q.files.filter(x => x.status === "done" && x.skipped).length, pending = q.files.length - done; uploadState = { total: q.files.length, totalBytes: q.files.reduce((n, x) => n + x.size, 0), sentBytes: 0, saved: done - skipped, failed: 0, skipped, active: `${pending.toLocaleString()} files waiting — select the same photos to resume`, finished: false, preparing: false, paused: true }; uploadHidden = false; updateUploadProgress(uploadState) } }).catch(() => { });
     }
     $("#fn").hidden = true;
@@ -3870,7 +4006,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
       { sel: "#drv", title: "Settings", text: "Your account, household members, invitations, storage and trash are here." },
       { sel: "#selb", title: "Select", text: "Tap Select, then tap photos or press and hold one and drag across others. Then choose Album, Share or Delete." },
       { sel: "#library", title: "Libraries", text: "Switch between your Personal library and the Shared library for the whole household." },
-      { sel: "#q", title: "Search", text: "Find photos by name, album, or date." },
+      { sel: "#q", title: "Search", text: "Find photos by name, album, date, or location. Press Space or Enter to add a filter." },
       { sel: "#tabs", title: "Sections", text: "Photos, Map, Albums and Favourites." },
       { sel: "#refreshBtn", title: "Refresh", text: "Pull in changes made on other devices." },
       { sel: "#fab", title: "Photo Backup & Sync", text: "Choose the photos and videos you want to back up. BlocStash sorts your selection oldest first and shows animated progress with completed and remaining counts. Hide the panel to keep browsing; uploads continue while BlocStash stays open, and minimising may also work. Closing the tab/window or force-quitting stops active uploads. Reopen BlocStash and select the same files again to resume; completed files are recognised. You must select media yourself — the browser cannot automatically discover unselected photos." },
