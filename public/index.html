@@ -729,6 +729,30 @@
       transform: scale(.93)
     }
 
+    @keyframes fabPulse {
+      0% { transform: scale(1); opacity: .65 }
+      100% { transform: scale(1.36); opacity: 0 }
+    }
+
+    @keyframes fabIconBob {
+      0%, 100% { transform: translateY(0) }
+      50% { transform: translateY(-2.5px) }
+    }
+
+    #fab.uploading::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      border: 2px solid var(--sun2);
+      animation: fabPulse 1.5s cubic-bezier(.22, .61, .36, 1) infinite;
+      pointer-events: none;
+    }
+
+    #fab.uploading svg {
+      animation: fabIconBob 1.1s ease-in-out infinite;
+    }
+
     #uploadPanel {
       position: fixed;
       left: 12px;
@@ -3632,6 +3656,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
       $("#uploadFoot").textContent = state.finished ? "Your library has been updated." : ""; $("#uploadFoot").hidden = !state.finished;
       $("#uploadPanel").hidden = uploadHidden;
       $("#uploadPanel").classList.toggle("paused", !!(state.finished || state.paused));
+      $("#fab").classList.toggle("uploading", !(state.finished || state.paused));
       $("#uploadResume").hidden = !state.paused || state.finished;
       $("#uploadCancel").hidden = !!state.finished;
       state.finished || state.paused ? Awake.off() : Awake.on();
