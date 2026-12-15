@@ -1,6 +1,21 @@
 # BlocStash Household Edition
 
-BlocStash is a local-first household photo and video library. One computer — a Windows PC, or a Chromebook or Linux machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
+BlocStash is a local-first household photo and video library. One computer — a [Windows](https://www.microsoft.com/windows) PC, or a [Chromebook](https://www.google.com/chromebook/)/[Linux](https://www.linux.org/) machine — runs the server and stores the original media. Phones, Chromebooks and other computers connect over your home Wi-Fi. No cloud account or Firebase hosting is required for core use.
+
+## v4.3 update
+
+- **Importing thousands of photos from a phone is lighter.** One file uploads at a time. The phone sends the original file and does no HEIC conversion and no thumbnail work. The computer makes the thumbnails afterwards, one at a time (it needs [Python](https://www.python.org/downloads/) and [Pillow](https://python-pillow.org/)). The library list is saved every few seconds during an import, and when the page is hidden or the import ends.
+- **Faster start and a calmer progress panel.** Dates and locations are read from each photo just before it uploads, so the progress screen appears at once. The review list makes small previews only for the rows on screen. The progress panel shows the file name, the sizes, the transfer rate and the time left on separate lines that do not move.
+- **HEIC photos show on a PC with nothing to install.** The browser decodes them with the bundled [libheif](https://github.com/strukturag/libheif) decoder, a [WebAssembly](https://webassembly.org/) build kept in `public/vendor/libheif`. See *iPhone HEIC photos* below.
+- **Gallery loading.** Thumbnails load by position: the tiles on screen, the 200 after them and the 200 before them, and a loaded thumbnail stays loaded. A large library builds only the screen plus about 500 tiles ahead, with a spacer so the scrollbar keeps its length. The server makes a missing thumbnail once, saves it, and runs at most two conversions at a time.
+- **Grid style is remembered.** Each user's Photos zoom level (Grid, Dense, Months, Years) is restored the next time they open the app.
+- **Selection.** Dragging from a selected photo unselects what the drag covers, and Shift-click selects or unselects a range, depending on whether the photo you clicked last is selected.
+- **Photo viewer.** The buttons stay visible when you tap the photo. The Info button is now **Info & download**. On phones, **Download full size** opens the full-resolution photo inside BlocStash with a Close button, and **Share or save** appears where the phone supports it.
+- **Invitations use a reachable address.** The invitation link and the startup line use the PC's home-network address (Wi-Fi or Ethernet), and skip self-assigned `169.254.x.x` addresses and virtual adapters. The invitation dialog lists the PC's addresses, so the admin can pick another and get a new link and QR code.
+- **Import review compares name and size**, not only the name, so different photos that share a file name such as `IMG_1234` are no longer called "already imported".
+- **Gallery repair (admins).** After **Refresh**, and once after the app opens, BlocStash checks the storage folder for photos and videos the gallery does not list and offers to add them back. Nothing is deleted or moved, and a backup copy of the library record is saved first as `household.json.before-repair-<time>` in `stash-data`.
+- The change-storage-folder dialog and the other dialogs use the BlocStash style and font.
+- Updated the app version indicator and service-worker cache to v4.3 / v67.
 
 ## Update after v4.1.7
 
@@ -8,6 +23,7 @@ BlocStash is a local-first household photo and video library. One computer — a
 - Viewer zoom buttons are the same size as the buttons next to them. On phones the zoom pill sits just above the bottom bar.
 - Thumbnails load faster: the server works out who may see which files once per library change, not for every thumbnail. Browsers keep thumbnails for 30 days and photos for a day, so scrolling back does not download them again.
 - Thumbnails start loading two screens before they come into view, so they are ready when you scroll.
+- Photos in the viewer always fit the screen, including tall portrait photos and panoramas. On a computer they used to show at full size and run off the screen. Zoomed photos can be dragged to see the rest of the picture.
 
 ## v4.1.6 update
 
@@ -432,18 +448,16 @@ While an import runs, BlocStash tries to keep the screen on:
 
 iPhone does not let a web page turn off the auto-lock setting. The progress video helps while the screen is on, but if the phone locks, the upload pauses. For an import of many photos, set **Settings → Display & Brightness → Auto-Lock** to a longer time (or Never), and change it back afterwards.
 
-## iPhone HEIC photos on PC browsers
+## iPhone HEIC photos
 
-iPhones save photos as HEIC. [Chrome](https://www.google.com/chrome/), [Edge](https://www.microsoft.com/edge) and [Firefox](https://www.mozilla.org/firefox/) on [Windows](https://www.microsoft.com/windows) cannot show HEIC, so those photos would appear broken. BlocStash fixes this on the server:
+iPhones save photos as HEIC, which many PC browsers cannot show. BlocStash handles this without installing anything on the PC:
 
-- The HEIC file is kept exactly as it was uploaded. Nothing is converted or copied on disk.
-- When a browser asks for a HEIC photo, the server converts it to JPEG and keeps that JPEG in memory only. Thumbnails that were not made at upload are made the same way.
-- **Download original** always gives the untouched HEIC file.
+- **Uploads:** photos are saved exactly as the phone sends them, HEIC included. The phone does no conversion, which keeps large imports light.
+- **Viewing:** a PC browser decodes HEIC itself with the bundled [libheif](https://github.com/strukturag/libheif) decoder, a [WebAssembly](https://webassembly.org/) build in `public/vendor/libheif` (see [libheif-js](https://github.com/catdad-experiments/libheif-js)). The first HEIC photo takes a moment while the decoder loads. The desktop download link gives the original file.
+- **Thumbnails:** the computer makes them after an import. That needs [Python](https://www.python.org/downloads/) and [Pillow](https://python-pillow.org/), and for HEIC photos also the [pillow-heif](https://github.com/bigcat88/pillow_heif) package (`py -m pip install pillow-heif`). Without `pillow-heif`, HEIC thumbnails are decoded in the browser instead, which is slower on a large library.
+- **Photos imported by older versions** were converted to JPEG on the phone and are unchanged.
 
-This needs the `pillow-heif` [Python](https://www.python.org/downloads/) package on the computer that runs BlocStash. Install it once in a [Command Prompt](https://learn.microsoft.com/windows-server/administration/windows-commands/cmd):
+## Update after v4.1.7 (HEIC)
 
-```
-py -m pip install pillow-heif
-```
-
-(On [Chromebook](https://www.google.com/chromebook/)/[Linux](https://www.linux.org/), use `python3 -m pip install pillow-heif`.) If the package is missing, the photo shows the message "HEIC preview needs the [pillow-heif](https://pypi.org/project/pillow-heif/) [Python](https://www.python.org/downloads/) package" instead of a broken image. Restart BlocStash after installing it.
+- The server now converts HEIC photos for browsers that cannot show them. Earlier builds included the converter file but not the code that used it, so HEIC photos showed as broken in the viewer.
+- If a HEIC photo still cannot be shown, the viewer shows the preview with a note, and the server window prints how to install pillow-heif.

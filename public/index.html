@@ -338,6 +338,8 @@
       padding: 0 20px
     }
 
+    .grid-tail { width: 100%; pointer-events: none }
+
     .tile {
       position: relative;
       aspect-ratio: 1;
@@ -911,6 +913,14 @@
       border-color: var(--sun);
       box-shadow: 0 0 0 4px var(--ring)
     }
+
+    #card input { font-family: Body, system-ui, sans-serif }
+    #card .info-box { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin: 4px 0 12px }
+    #card .info-label { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); margin-bottom: 4px }
+    #card .info-path { display: block; font: 600 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); overflow-wrap: anywhere }
+    #card .warn-box { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--danger); color: var(--danger); background: rgba(192, 57, 43, .08); font-size: 13.5px; font-weight: 600; line-height: 1.4 }
+    #card .field-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--mut); margin: 14px 0 0 }
+    .link.pri { background: var(--sun); color: #1b1405; border-color: transparent }
 
     .acts {
       display: flex;
@@ -2453,7 +2463,7 @@
     <header>
       <div class="header-left">
         <h1>BlocStash<span id="logoSquare" aria-hidden="true"></span><span id="versionBadge"
-            aria-label="Version 4.1.6">v4.1.6</span></h1><span id="meta"></span><select id="library"
+            aria-label="Version 4.3">v4.3</span></h1><span id="meta"></span><select id="library"
           aria-label="Library">
           <option value="personal">Personal</option>
           <option value="shared">Shared</option>
@@ -2588,7 +2598,7 @@
     const LS = localStorage, TABS = [["photos", "Photos", "<rect x='3' y='3' width='18' height='18' rx='3'/><circle cx='9' cy='9' r='2'/><path d='M21 16l-5-5-9 9'/>"], ["map", "Map", "<path d='M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z'/><circle cx='12' cy='10' r='2.5'/>"], ["albums", "Albums", "<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M6 4h12'/>"], ["fav", "Favorites", "<path d='M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z'/>"]];
     let cfg = JSON.parse(LS.getItem("stash.cfg") || "null"), idx = { items: [] }, tab = "photos", album = "", q = "", sel = null, selectionAnchor = null, view = [], cur = 0, show = null, map = null, cluster = null, pick = null, fitted = false, st, tt;
     const api = p => cfg.url + "/api/" + p, H = () => ({ Authorization: "Bearer " + cfg.token });
-    const nm = (i, t) => t === 2 ? `s_${i.id}.jpg` : t && i.th ? `t_${i.id}.jpg` : `o_${i.id}.${i.ext}`, U = (i, t) => D.url(nm(i, t));
+    const nm = (i, t) => t && (i.th || i.kind === "image") ? `t_${i.id}.jpg` : `o_${i.id}.${i.ext}`, U = (i, t) => D.url(nm(i, t));
     // ---- HEIC photos on a computer without the Python converter: decoded in the browser with the bundled libheif decoder (public/vendor/libheif). ----
     const isHeicItem = it => /\.(heic|heif)$/i.test(it.name || "") || /^(heic|heif)$/i.test(it.ext || "");
     let heifReady = null, heifChain = Promise.resolve();
@@ -2723,16 +2733,26 @@
       }
     };
     // Tiles near the screen load their thumbnail; a tile that scrolls well away drops its image so the memory is freed.
-    // Images load within 700 px of the screen and stay loaded; only images more than 3000 px away are released,
-    // so scrolling back does not re-request thumbnails that are still in memory.
-    const io = new IntersectionObserver(es => es.forEach(e => {
-      const im = e.target;
-      if (e.isIntersecting && !im._shown) { im._shown = true; im._load() }
-    }), { rootMargin: "700px 0px" });
-    const far = new IntersectionObserver(es => es.forEach(e => {
-      const im = e.target;
-      if (!e.isIntersecting && im._shown) { im._shown = false; im._token = (im._token || 0) + 1; im.removeAttribute("src") }
-    }), { rootMargin: "3000px 0px" });
+    // Thumbnails load by position, not distance: the tiles on screen first, then the 200 after them, then the 200 before them.
+    // A loaded thumbnail stays loaded. The grid keeps its tiles in gridTiles, indexed like the list being shown.
+    const WINDOW = 200, visibleTiles = new Set(); let gridTiles = [], winLo = 0, winHi = 60, growGrid = null;
+    function preloadWindow() {
+      const last = gridTiles.length - 1; if (last < 0) return;
+      const lo = Math.max(0, winLo), hi = Math.min(last, winHi);
+      const go = i => { const im = gridTiles[i]; if (im && !im._loading) { im._loading = true; im._load() } };
+      for (let i = lo; i <= hi; i++) go(i);
+      for (let i = hi + 1; i <= Math.min(last, hi + WINDOW); i++) go(i);
+      for (let i = lo - 1; i >= Math.max(0, lo - WINDOW); i--) go(i);
+    }
+    const io = new IntersectionObserver(es => {
+      for (const e of es) { if (e.isIntersecting) visibleTiles.add(e.target._i); else visibleTiles.delete(e.target._i) }
+      if (!visibleTiles.size) return;
+      let lo = Infinity, hi = -1; for (const i of visibleTiles) { if (i < lo) lo = i; if (i > hi) hi = i }
+      winLo = lo; winHi = hi; preloadWindow(); if (growGrid) growGrid();
+    });
+    function resetTiles() { io.disconnect(); visibleTiles.clear(); gridTiles = []; winLo = 0; winHi = 60; growGrid = null }
+    let scrollTick = false;
+    document.addEventListener("scroll", () => { if (scrollTick) return; scrollTick = true; requestAnimationFrame(() => { scrollTick = false; if (growGrid) growGrid() }) }, { passive: true, capture: true });
     const when = i => i.taken || i.added, fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
     const SCENE = '<svg viewBox="0 0 160 100" aria-hidden="true"><circle cx="112" cy="40" r="20" fill="#FFC93C"/><path d="M0 72q30-30 62-8t58-12q24-6 40 6v36H0z" fill="#7fb7b0"/><path d="M0 84q36-26 74-6t86-4v26H0z" fill="#5BB382"/></svg>';
     const toast = (m, ms = 3000) => { let t = $("#toast"); if (!t) { t = el("div"); t.id = "toast"; document.body.append(t) } t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms) };
@@ -2794,10 +2814,10 @@
       marquee.style.display = "block"; marquee.style.left = left + "px"; marquee.style.top = top + "px"; marquee.style.width = width + "px"; marquee.style.height = height + "px";
       if (width + height < 8) return;
       const selected = new Set(d.initial);
-      document.querySelectorAll("#main .tile").forEach((tile, i) => { const r = tile.getBoundingClientRect(); if (r.right >= left && r.left <= left + width && r.bottom >= top && r.top <= top + height && view[i]) selected.add(view[i].id) });
+      document.querySelectorAll("#main .tile").forEach((tile, i) => { const r = tile.getBoundingClientRect(); if (r.right >= left && r.left <= left + width && r.bottom >= top && r.top <= top + height && view[i]) { if (d.remove) selected.delete(view[i].id); else selected.add(view[i].id) } });
       sel = selected;
     }
-    document.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || e.button !== 0 || !sel || !e.target.closest("#main .grid")) return; dragSelect = { x: e.clientX, y: e.clientY, initial: [...sel], moved: false } });
+    document.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || e.button !== 0 || !sel || !e.target.closest("#main .grid")) return; const under = e.target.closest("#main .tile"); dragSelect = { x: e.clientX, y: e.clientY, initial: [...sel], moved: false, remove: !!(under && sel.has(under.dataset.id)) } });
     document.addEventListener("pointermove", e => { if (!dragSelect) return; if (Math.abs(e.clientX - dragSelect.x) + Math.abs(e.clientY - dragSelect.y) > 5) { dragSelect.moved = true; suppressTileClick = true; updateMarquee(e.clientX, e.clientY) } });
     // Updates only what changed while selecting: tile ticks, the count and the buttons. No grid rebuild (that is what made taps slow).
     function syncSel() {
@@ -2815,7 +2835,7 @@
     document.addEventListener("pointerdown", e => {
       if (e.pointerType !== "touch" || !sel || !e.target.closest("#main .grid")) return;
       lpStart = { x: e.clientX, y: e.clientY }; clearTimeout(lpTimer);
-      lpTimer = setTimeout(() => { if (!lpStart) return; dragSelect = { x: lpStart.x, y: lpStart.y, initial: [...sel], moved: false, touch: true }; suppressTileClick = true; if (navigator.vibrate) navigator.vibrate(12); updateMarquee(lpStart.x, lpStart.y) }, 330);
+      lpTimer = setTimeout(() => { if (!lpStart) return; const under = document.elementFromPoint(lpStart.x, lpStart.y)?.closest("#main .tile"); dragSelect = { x: lpStart.x, y: lpStart.y, initial: [...sel], moved: false, touch: true, remove: !!(under && sel.has(under.dataset.id)) }; suppressTileClick = true; if (navigator.vibrate) navigator.vibrate(12); updateMarquee(lpStart.x, lpStart.y) }, 330);
     });
     document.addEventListener("pointermove", e => { if (e.pointerType === "touch" && !dragSelect && lpStart && Math.abs(e.clientX - lpStart.x) + Math.abs(e.clientY - lpStart.y) > 10) { clearTimeout(lpTimer); lpStart = null } }, { passive: true });
     const endTouchPress = () => { clearTimeout(lpTimer); lpStart = null };
@@ -2825,15 +2845,12 @@
 
     function tile(it, list, i) {
       const b = el("button", "tile" + (sel && sel.has(it.id) ? " sel" : "")); b.setAttribute("aria-label", it.name); b.dataset.id = it.id;
-      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; im._load = () => { const t = im._token = (im._token || 0) + 1; im._lvl = 2; return U(it, 2).then(u => { if (im._token === t && im._shown) im.src = u }).catch(() => { if (im._token === t) im.replaceWith(el("span", "ph", "▢")) }) };
-        // If the 240 px thumbnail is missing, try the 480 px one (only for items that have it); then the browser decode fallback.
-        im.onerror = () => { if (im._lvl === 2 && it.th) { im._lvl = 1; U(it, 1).then(u => { if (im._shown) im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))) } else heicRetry(im, it, 240) };
-        io.observe(im); far.observe(im); b.append(im) } else b.append(el("span", "ph", "▶"));
+      if (it.th || it.kind === "image") { const im = el("img"); im.alt = ""; im.decoding = "async"; im._load = () => U(it, 1).then(u => { im.src = u }).catch(() => im.replaceWith(el("span", "ph", "▢"))); im._i = i; gridTiles[i] = im; io.observe(im); im.onerror = () => heicRetry(im, it, 480); b.append(im) } else b.append(el("span", "ph", "▶"));
       if (it.kind === "video") b.append(el("span", "vb", "▶")); if (it.fav) b.append(el("span", "hb", "♥"));
       if (sel) b.append(el("span", "tick", sel.has(it.id) ? "✓" : ""));
       b.onclick = e => {
         if (suppressTileClick) { suppressTileClick = false; e.preventDefault(); return } if (sel) {
-          if (e.shiftKey && selectionAnchor) { const anchor = list.findIndex(x => x.id === selectionAnchor); if (anchor >= 0) { const lo = Math.min(anchor, i), hi = Math.max(anchor, i); for (let n = lo; n <= hi; n++)sel.add(list[n].id) } else sel.add(it.id) }
+          if (e.shiftKey && selectionAnchor) { const anchor = list.findIndex(x => x.id === selectionAnchor); if (anchor >= 0) { const lo = Math.min(anchor, i), hi = Math.max(anchor, i); const add = sel.has(selectionAnchor); for (let n = lo; n <= hi; n++) { if (add) sel.add(list[n].id); else sel.delete(list[n].id) } } else sel.add(it.id) }
           else if (e.ctrlKey || e.metaKey || !e.shiftKey) { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); selectionAnchor = it.id }
           syncSel(); return
         } openLb(list, i)
@@ -2842,7 +2859,7 @@
 
     // ---- Zoom levels for Photos: 0 Grid, 1 Dense, 2 Months, 3 Years ----
     const ZOOM_NAMES = ["Grid", "Dense", "Months", "Years"];
-    let zoomLevel = 0, zoomFocus = null;   // zoomFocus: {y} or {y,m}, set by tapping a month or year card
+    let zoomLevel = 0, zoomFocus = null, zoomUser = null, repairChecked = false;   // zoomFocus: {y} or {y,m}, set by tapping a month or year card
     const monthKey = d => `${d.getFullYear()}-${d.getMonth()}`;
     function updateZoomBar() {
       const lab = $("#zlab"); if (lab) lab.textContent = ZOOM_NAMES[zoomLevel];
@@ -2851,7 +2868,7 @@
     function zoomOut() { if (zoomLevel >= 3) return; if (zoomLevel === 1) zoomFocus = zoomFocus ? { y: zoomFocus.y } : null; if (zoomLevel === 2) zoomFocus = null; zoomLevel++; render() }
     function zoomIn() { if (zoomLevel <= 0) return; zoomLevel--; if (zoomLevel === 0) zoomFocus = null; render() }
     function zoomGrid(list) {
-      const m = $("#main"); io.disconnect(); m.textContent = "";
+      const m = $("#main"); resetTiles(); m.textContent = "";
       let items = list;
       if (zoomFocus) items = items.filter(it => { const d = new Date(when(it)); return d.getFullYear() === zoomFocus.y && (zoomFocus.m == null || d.getMonth() === zoomFocus.m) });
       if (zoomFocus) { const chip = el("button", "chip", zoomFocus.m != null ? `${new Date(zoomFocus.y, zoomFocus.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}  ✕` : `${zoomFocus.y}  ✕`); chip.onclick = () => { zoomFocus = null; render() }; $("#crumb").append(chip) }
@@ -2865,6 +2882,7 @@
         const k = new Date(when(it)).toLocaleDateString(undefined, { month: "long", year: "numeric" });
         if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid dense"); m.append(g) } g.append(tile(it, items, i))
       });
+      preloadWindow();
     }
     function cardGrid(items, kind) {
       const m = $("#main"), groups = new Map();
@@ -2910,14 +2928,33 @@
     function monthLabel(t) { const d = new Date(t), k = d.getFullYear() * 12 + d.getMonth(); let v = monthLabels.get(k); if (v === undefined) { v = monthFormat.format(d); monthLabels.set(k, v) } return v }
     let gridToken = 0;
     function grid(list) {
-      if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); io.disconnect(); far.disconnect(); m.textContent = ""; view = list; const token = ++gridToken;
+      if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); resetTiles(); m.textContent = ""; view = list; const token = ++gridToken;
       if (!list.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", tab === "fav" ? "No favorites yet" : q || album ? "Nothing found" : "No moments yet"), tab === "fav" ? "Tap the heart on a photo you love." : q || album ? "Try a different search." : "Tap the camera to add your first photos."); m.append(e); return }
       // The first screenful is built at once; the rest follow in small batches so thumbnails can start loading straight away.
       let key = "", g, next = 0;
       const build = limit => { for (; next < list.length && next < limit; next++) { const it = list[next], k = monthLabel(when(it)); if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid"); m.append(g) } g.append(tile(it, list, next)) } };
-      build(160);
-      const more = () => { if (token !== gridToken) return; build(next + 400); if (next < list.length) setTimeout(more, 0) };
-      if (next < list.length) setTimeout(more, 0);
+      // Only a window of a large library is built: the tiles on screen plus up to 500 after them. A spacer stands in for the
+      // rest so the scrollbar keeps its length, and more tiles are built as the user scrolls toward it.
+      const AHEAD = 500, spacer = el("div", "grid-tail");
+      const updateTail = () => {
+        const left = list.length - next; if (left <= 0) { spacer.remove(); return }
+        const t = m.querySelector(".tile"); if (!t) return;
+        const r = t.getBoundingClientRect(), gr = t.parentElement.getBoundingClientRect(), gap = parseFloat(getComputedStyle(t.parentElement).rowGap) || 6;
+        const cols = Math.max(1, Math.round((gr.width + gap) / Math.max(1, r.width + gap)));
+        spacer.style.height = Math.ceil(left / cols) * (r.height + gap) + "px"; m.append(spacer);
+      };
+      const near = () => spacer.isConnected && spacer.getBoundingClientRect().top < innerHeight * 3;
+      const want = () => Math.min(list.length, Math.max(160, winHi + AHEAD));
+      let filling = false;
+      const fill = () => {
+        if (filling) return; filling = true;
+        const step = () => {
+          if (token !== gridToken) { filling = false; return }
+          if (next < list.length && (next < want() || near())) { spacer.remove(); build(Math.min(list.length, next + 300)); preloadWindow(); updateTail(); setTimeout(step, 0) } else filling = false;
+        };
+        step();
+      };
+      growGrid = fill; build(160); preloadWindow(); updateTail(); fill();
     }
     function albums() {
       const m = $("#main"); m.textContent = ""; const ns = albumNames();
@@ -2949,6 +2986,11 @@
 
     function render() {
       if (!cfg) return;
+      // Each user's grid style (zoom level) is restored from the last time they used the app, and saved on every change.
+      const zu = (cfg.user && cfg.user.id) || "local";
+      if (zoomUser !== zu) { zoomUser = zu; zoomLevel = Math.min(3, Math.max(0, Number(LS.getItem("stash.zoom." + zu)) || 0)); zoomFocus = null }
+      LS.setItem("stash.zoom." + zu, String(zoomLevel));
+      if (!repairChecked && cfg.user && cfg.user.role === "admin") { repairChecked = true; setTimeout(checkRepair, 4000) }
       $("#app").classList.toggle("onmap", tab === "map");
       document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", String(b.dataset.t === tab)));
       $("#bar").hidden = tab !== "photos" && tab !== "fav"; $("#zoomBar").hidden = tab !== "photos"; updateZoomBar(); $("#tabs").hidden = !!sel; $("#selbar").hidden = !sel; $("#fab").hidden = !!sel || tab === "map" || tab === "albums";
@@ -3366,7 +3408,7 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
     async function reviewSelectedFiles(fileList) {
       const incoming = Array.from(fileList || []).filter(f => f && (f.type.startsWith("image/") || f.type.startsWith("video/"))); if (!incoming.length) return;
       const priorFiles = importReview?.files || [], priorByKey = new Map(priorFiles.map(x => [fileKey(x.file), x])), priorSelected = new Map(priorFiles.map(x => [fileKey(x.file), x.selected])), prior = priorFiles.map(x => x.file), unique = new Map([...prior, ...incoming].map(f => [fileKey(f), f])), selected = [...unique.values()];
-      let matches = []; try { const r = await fetch("/api/household/import-check", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: selected.map(f => f.name) }) }); if (!r.ok) throw new Error(`Master library check failed (${r.status})`); const data = await r.json(); matches = Array.isArray(data.matches) ? data.matches : [] } catch (e) { toast("Could not compare with the household master library. Try again when connected.", 5000); return }
+      let matches = []; try { const r = await fetch("/api/household/import-check", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names: selected.map(f => f.name), files: selected.map(f => ({ name: f.name, size: f.size })) }) }); if (!r.ok) throw new Error(`Master library check failed (${r.status})`); const data = await r.json(); matches = Array.isArray(data.matches) ? data.matches : [] } catch (e) { toast("Could not compare with the household master library. Try again when connected.", 5000); return }
       importReview = { files: selected.map((file, i) => { const status = matches[i] ? "duplicate" : "new", key = fileKey(file), old = priorByKey.get(key); return { file, status, selected: priorSelected.has(key) ? priorSelected.get(key) : status === "new", previewUrl: old?.previewUrl || null } }) };
       importFilter = "all"; const c = $("#card"); c.textContent = ""; c.className = "import-dialog"; c.append(el("h2", "", "Import photos and videos"), el("div", "modal-body"), el("div", "acts")); $("#dlg").classList.add("open"); renderImportDialog();
     }
@@ -3478,11 +3520,11 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
       const key = file.name.trim().toLowerCase();
       return idx.items.find(item => typeof item.name === "string" && item.name.trim().toLowerCase() === key && (typeof item.size !== "number" || item.size === file.size)) || null;
     }
-    // Import saves are batched: the library index and the sync queue are written at most every 10 seconds,
+    // Import saves are batched: the library index and the sync queue are written at most every 3 seconds,
     // and at once when the import pauses, finishes, or the page is hidden. The index is always written first,
     // so a queue entry never claims a photo the library does not have.
     let importDirty = false, importTimer = null, importManifest = null;
-    function markImportDirty() { importDirty = true; if (!importTimer) importTimer = setTimeout(() => flushImport().catch(() => { }), 10000) }
+    function markImportDirty() { importDirty = true; if (!importTimer) importTimer = setTimeout(() => flushImport().catch(() => { }), 3000) }
     async function flushImport() {
       clearTimeout(importTimer); importTimer = null;
       if (!importDirty) return;
@@ -3625,18 +3667,57 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
       if (uploadState.finished) setTimeout(() => { if (uploadState?.finished) { $("#uploadPanel").hidden = true; uploadState = null; uploadHidden = false } }, 6500);
     }
 
+    // Change-storage dialog: replaces the browser's plain prompt and confirm boxes. Resolves to null when cancelled,
+    // to the typed folder path when the server needs one, or to "" when the server opens its own folder picker.
+    // Gallery repair: asks the server whether files exist in the storage folder that the gallery does not list, and offers to add them back.
+    let repairBusy = false, repairAsked = "";
+    async function checkRepair() {
+      if (repairBusy || !cfg || cfg.mode !== "household" || !cfg.user || cfg.user.role !== "admin") return;
+      repairBusy = true;
+      try {
+        const r = await fetch("/api/household/repair-check", { credentials: "same-origin", cache: "no-store" });
+        if (!r.ok) return;
+        const d = await r.json(), total = d.lost + d.unlisted;
+        if (!total || repairAsked === d.lost + "|" + d.unlisted) return;
+        repairAsked = d.lost + "|" + d.unlisted;
+        const body = [el("p", "", `BlocStash found ${total} file${total === 1 ? "" : "s"} in the storage folder that ${total === 1 ? "is" : "are"} missing from the gallery.`)];
+        if (d.lost) body.push(el("p", "", `${d.lost} ${d.lost === 1 ? "was" : "were"} uploaded but never saved to the library list.`));
+        if (d.unlisted) body.push(el("p", "", `${d.unlisted} ${d.unlisted === 1 ? "is" : "are"} in the folder but BlocStash has no record of ${d.unlisted === 1 ? "it" : "them"}.`));
+        body.push(el("p", "", "Repair adds them back to the gallery. Nothing is deleted or moved, and a backup copy of the library record is saved first."));
+        const ok = await modal("Repair the gallery?", body, [["Not now", null], ["Repair gallery", true, "pri"]]);
+        if (!ok) return;
+        toast("Repairing the gallery…", 60000);
+        const rr = await fetch("/api/household/repair", { method: "POST", credentials: "same-origin" });
+        if (!rr.ok) { toast((await rr.text()) || "Repair failed", 6000); return }
+        const res = await rr.json(), n = (res.restored || 0) + (res.adopted || 0);
+        await load(); sel = null; render();
+        toast(n ? `Restored ${n} item${n === 1 ? "" : "s"} to the gallery` : "Nothing needed repair", 6000);
+      } catch (e) { /* the check is optional; ignore network errors */ }
+      finally { repairBusy = false }
+    }
+    async function storageDialog(current, needsPath) {
+      const body = [], box = el("div", "info-box");
+      box.append(el("span", "info-label", "Current folder"), el("code", "info-path", current.path || "Not set"));
+      if (!current.available) box.append(el("div", "warn-box", "Storage unavailable. The current folder cannot be reached right now."));
+      body.push(box);
+      body.push(el("p", "", needsPath ? "Enter the full path of the new central folder on the server, for example /mnt/chromeos/removable/MyDrive/BlocStash." : "The server will open a folder picker on the computer where BlocStash is running, so you can choose the new central folder."));
+      body.push(el("p", "", "Existing media and trash are copied before switching. The old folder is kept as a backup."));
+      let inp = null;
+      if (needsPath) { body.push(el("span", "field-label", "New folder path")); inp = el("input"); inp.type = "text"; inp.placeholder = "/path/to/new/folder"; inp.autocomplete = "off"; inp.spellcheck = false; body.push(inp) }
+      const shown = modal(needsPath ? "Change storage folder" : "Choose a new storage folder", body, [["Cancel", null], [needsPath ? "Switch storage" : "Choose folder", true, "pri"]]);
+      if (inp) setTimeout(() => inp.focus(), 80);
+      const ok = await shown;
+      return ok ? (needsPath ? inp.value.trim() : "") : null;
+    }
     async function chooseHouseholdStorage() {
       if (cfg?.mode !== "household" || cfg.user?.role !== "admin") { toast("Only the household administrator can change storage."); return }
       const current = await fetch("/api/household/storage", { credentials: "same-origin", cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Could not read storage settings"))).catch(e => { toast(e.message); return null });
       if (!current) return;
-      let chosenPath = "";
-      if (current.picker === false) {
-        chosenPath = (prompt(`Current folder: ${current.path}${current.available ? "" : "\n\nSTORAGE UNAVAILABLE"}\n\nEnter the full path of the new central folder on the server (for example /mnt/chromeos/removable/MyDrive/BlocStash). Existing media and trash will be copied before switching. The old folder is kept as a backup.`, "") || "").trim();
-        if (!chosenPath) return;
-      } else {
-        const promptText = `Current folder: ${current.path}${current.available ? "" : "\n\nSTORAGE UNAVAILABLE"}\n\nThe Windows server will open a folder picker. Existing media and trash will be copied before switching. The old folder is kept as a backup.`;
-        if (!confirm(promptText + "\n\nChoose a new central folder?")) return;
-      }
+      const needsPath = current.picker === false;
+      const answer = await storageDialog(current, needsPath);
+      if (answer === null) return;
+      if (needsPath && !answer) { toast("Enter the full folder path to continue"); return }
+      const chosenPath = answer;
       try { const r = await fetch("/api/household/storage/select", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: chosenPath }) }); const data = await r.json().catch(() => ({})); if (!r.ok) throw new Error(data.error || data.message || "Folder selection failed"); if (data.cancelled) { toast("Storage selection cancelled"); return } toast("Central storage updated. All household devices now use this folder.", 6000) } catch (e) { toast(e.message || "Could not change central storage", 7000) }
     }
     async function chooseFolder() {
@@ -3652,7 +3733,7 @@ lbZoomOut.onclick=()=>{if(imgZoom>0){imgZoom--;if(imgZoom===0){panX=0;panY=0}app
     $("#recoveryBtn").onclick = async () => { const values = await secretPrompt("Recover your BlocStash account", [{ label: "Username", type: "text" }, { label: "Personal or master recovery key", type: "text" }, { label: "New password" }, { label: "Confirm new password" }]); if (!values) return; if (values[2].length < 12) { toast("New password must be at least 12 characters"); return } if (values[2] !== values[3]) { toast("New passwords do not match"); return } try { const r = await fetch("/api/auth/recover", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ username: values[0], recoveryKey: values[1], newPassword: values[2] }) }); if (!r.ok) { $("#err").textContent = await r.text(); return } $("#err").textContent = "Password reset. Sign in with your new password."; $("#username").value = values[0]; $("#password").value = ""; } catch (e) { $("#err").textContent = "Could not contact the BlocStash server." } };
     $("#cf").onsubmit = async e => { e.preventDefault(); const body = { username: $("#username").value.trim(), password: $("#password").value, rememberDays: $("#remember").checked ? 30 : 1 }; try { const r = await fetch($("#cf").dataset.invite ? '/api/household/join' : (authSetup ? '/api/auth/setup' : '/api/auth/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify($("#cf").dataset.invite ? { ...body, code: $("#cf").dataset.invite } : body) }); if (!r.ok) { $("#err").textContent = await r.text(); return } const data = await r.json(); cfg = { mode: 'household', scope: 'personal', user: data.user }; LS.setItem('stash.cfg', JSON.stringify(cfg)); $("#password").value = ''; await boot() } catch (x) { $("#err").textContent = "Could not connect to BlocStash. Check that the server is running." } };
     $("#library").onchange = async () => { if (cfg?.mode !== 'household') return; cfg.scope = $("#library").value; LS.setItem('stash.cfg', JSON.stringify(cfg)); album = ''; sel = null; await load(); render() };
-    $("#refreshBtn").onclick = async () => { const b = $("#refreshBtn"); if (!cfg || b.disabled) return; b.disabled = true; try { await load(); sel = null; render(); toast("Library refreshed") } catch (e) { toast("Could not refresh the library. Check your connection.", 5000) } finally { b.disabled = false } };
+    $("#refreshBtn").onclick = async () => { const b = $("#refreshBtn"); if (!cfg || b.disabled) return; b.disabled = true; try { await load(); sel = null; render(); toast("Library refreshed"); checkRepair() } catch (e) { toast("Could not refresh the library. Check your connection.", 5000) } finally { b.disabled = false } };
     function showConnection(message) {
       root = null; files = null;
       $("#app").hidden = true; $("#conn").hidden = false;
