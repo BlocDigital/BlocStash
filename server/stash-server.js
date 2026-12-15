@@ -333,21 +333,45 @@ async function householdApi(req,res,url) {
       let body;
       try { body=JSON.parse((await readBody(req,5*1024*1024)).toString('utf8')||'{}'); }
       catch { return send(res,400,'invalid import comparison request'); }
-      if(!Array.isArray(body.names)||body.names.length>20000||body.names.some(x=>typeof x!=='string'||x.length>512)) return send(res,400,'invalid import comparison list');
-      const known = new Set();
+      const asked = Array.isArray(body.files) ? body.files : (Array.isArray(body.names) ? body.names.map(n => ({ name: n })) : null);
+      if(!asked||asked.length>20000||asked.some(x=>!x||typeof x.name!=='string'||x.name.length>512||(x.size!==undefined&&!Number.isFinite(x.size)))) return send(res,400,'invalid import comparison list');
+      // A photo counts as already imported when the same name AND size exist. Names alone are not unique (IMG_1234 repeats across phones).
+      const known = new Set(), sized = new Set(), loose = new Set();
+      const note = item => {
+        const n = item.name.trim().toLowerCase(); known.add(n);
+        if (Number.isFinite(item.size) && item.size > 0) sized.add(`${n}|${item.size}`); else loose.add(n);
+        // Photos converted from HEIC to JPEG by an older version have a different size than the original file.
+        if (/\.hei[cf]$/i.test(n) && /^jpe?g$/i.test(String(item.ext || ''))) loose.add(n);
+      };
       for (const [userId, data] of Object.entries(household.personal || {})) {
         for (const item of (data?.items || [])) {
           if (!item || typeof item.name !== 'string') continue;
           const owner=household.assetOwners[`o_${item.id}.${item.ext}`];
-          if(owner?.userId===userId) known.add(item.name.trim().toLowerCase());
+          if(owner?.userId===userId) note(item);
         }
       }
       for (const item of (household.shared?.items || [])) {
         if (!item || typeof item.name !== 'string') continue;
-        if(household.assetOwners[`o_${item.id}.${item.ext}`]) known.add(item.name.trim().toLowerCase());
+        if(household.assetOwners[`o_${item.id}.${item.ext}`]) note(item);
       }
-      const matches=body.names.map(name=>known.has(name.trim().toLowerCase()));
+      const matches=asked.map(f=>{ const n=f.name.trim().toLowerCase(); return Number.isFinite(f.size) ? (sized.has(`${n}|${f.size}`)||loose.has(n)) : known.has(n) });
       return send(res,200,JSON.stringify({matches}),MIME.json,{'Cache-Control':'private, no-store'});
+    }
+    // ---- Gallery repair (admin): finds files in the storage folder that the library does not list, and adds them back.
+    // Nothing is deleted or moved. A copy of the library record is saved before anything is added.
+    if (p === '/api/household/repair-check' && method === 'GET') {
+      if(user.role!=='admin') return send(res,403,'admin required');
+      try { await assertStorageReady() } catch(e) { return send(res,503,e.message) }
+      const scan=await repairScan();
+      return send(res,200,JSON.stringify({lost:scan.lost.length,unlisted:scan.unlisted.length}),MIME.json,{'Cache-Control':'no-store'});
+    }
+    if (p === '/api/household/repair' && method === 'POST') {
+      if(user.role!=='admin') return send(res,403,'admin required');
+      try { await assertStorageReady() } catch(e) { return send(res,503,e.message) }
+      if(repairRunning) return send(res,409,'a repair is already running');
+      repairRunning=true;
+      try { const result=await repairApply(user); kickThumbs(); return send(res,200,JSON.stringify(result),MIME.json,{'Cache-Control':'no-store'}) }
+      finally { repairRunning=false }
     }
     const lib=url.searchParams.get('scope') || 'personal';
     if (!['personal','shared'].includes(lib)) return send(res,400,'invalid library');
@@ -906,6 +930,78 @@ function keepOpenWarning() {
     red(bar)].join('\n');
 }
 process.title = 'BlocStash server - DO NOT CLOSE THIS WINDOW';
+
+// ---- Gallery repair helpers
+let repairRunning = false;
+const REPAIR_EXT = /^(jpe?g|png|gif|webp|heic|heif|avif|mp4|mov|m4v|webm|3gp)$/i;
+const isVideoExt = e => /^(mp4|mov|m4v|webm|3gp)$/i.test(e);
+async function walkMedia(dir, out, depth) {
+  if (depth > 8 || out.length > 200000) return;
+  let entries; try { entries = await fsp.readdir(dir, { withFileTypes: true }) } catch { return }
+  for (const e of entries) {
+    if (e.name.startsWith('.')) continue; // thumbnails, trash and temporary files are hidden
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) await walkMedia(full, out, depth + 1);
+    else if (e.isFile() && !/\.part$/i.test(e.name) && REPAIR_EXT.test(path.extname(e.name).slice(1))) out.push(full);
+  }
+}
+// lost: originals the server received and recorded but that no library lists.
+// unlisted: media files in the storage folder that the server has no record of.
+async function repairScan() {
+  const listed = new Set(), note = it => { if (it && it.id) listed.add(it.id) };
+  for (const u of Object.values(household.personal || {})) for (const it of (u.items || [])) note(it);
+  for (const it of (household.shared?.items || [])) note(it);
+  for (const t of household.trash || []) if (t.item) note(t.item);
+  const trashedNames = new Set((household.trash || []).map(t => t.name).filter(Boolean));
+  const registeredPaths = new Set(), lost = [];
+  for (const [name, owner] of Object.entries(household.assetOwners || {})) {
+    if (owner && owner.storedPath) registeredPaths.add(path.normalize(owner.storedPath));
+    const m = /^o_([a-z0-9]{8,64})\.([a-z0-9]{1,5})$/i.exec(name);
+    if (!m || !owner || listed.has(m[1]) || trashedNames.has(name)) continue;
+    const st = await fsp.stat(path.join(mediaDir(), owner.storedPath)).catch(() => null);
+    if (st && st.isFile()) lost.push({ id: m[1], ext: m[2].toLowerCase(), owner, size: st.size, mtime: st.mtimeMs });
+  }
+  const files = []; await walkMedia(mediaDir(), files, 0);
+  const unlisted = [];
+  for (const f of files) { const rel = path.normalize(path.relative(mediaDir(), f)); if (!registeredPaths.has(rel)) unlisted.push(rel) }
+  return { lost, unlisted };
+}
+const takenFromPath = (rel, mtime) => {
+  const m = /(\d{4})[\\/](\d{1,2})[\\/][^\\/]+$/.exec(rel);
+  if (!m) return mtime;
+  const y = +m[1], mo = +m[2], d = new Date(mtime);
+  return d.getFullYear() === y && d.getMonth() + 1 === mo ? mtime : new Date(y, mo - 1, 15, 12).getTime();
+};
+async function repairApply(admin) {
+  const scan = await repairScan();
+  if (!scan.lost.length && !scan.unlisted.length) return { restored: 0, adopted: 0 };
+  await fsp.copyFile(HOUSE, `${HOUSE}.before-repair-${Date.now()}`).catch(() => { });
+  let restored = 0, adopted = 0;
+  const put = (owner, item) => {
+    if (owner.scope === 'shared') { item.ownerId = owner.userId; (household.shared ||= { items: [] }).items.push(item) }
+    else (household.personal[owner.userId] ||= { items: [] }).items.push(item);
+  };
+  for (const l of scan.lost) {
+    const rel = l.owner.storedPath, name = path.basename(rel).replace(/__[a-z0-9]{12}(\.[a-z0-9]+)$/i, '$1');
+    const thumbName = `t_${l.id}.jpg`, thumb = household.assetOwners[thumbName];
+    const hasThumb = !!(thumb && await fsp.stat(path.join(mediaDir(), thumb.storedPath)).then(() => true, () => false));
+    put(l.owner, { id: l.id, ext: l.ext, name, kind: isVideoExt(l.ext) ? 'video' : 'image', size: l.size, taken: takenFromPath(rel, l.mtime), th: hasThumb, album: '', added: Date.now() });
+    restored++;
+  }
+  for (const rel of scan.unlisted) {
+    const ext = path.extname(rel).slice(1).toLowerCase();
+    if (!/^[a-z0-9]{1,5}$/.test(ext)) continue;
+    const st = await fsp.stat(path.join(mediaDir(), rel)).catch(() => null); if (!st || !st.isFile()) continue;
+    const seg = (/^users[\\/]([^\\/]+)[\\/]/.exec(rel) || [])[1];
+    const owner = (seg && (household.users || []).find(u => safeFolder(u.username) === seg)) || admin;
+    const id = newId(), name = path.basename(rel);
+    household.assetOwners[`o_${id}.${ext}`] = { scope: 'personal', userId: owner.id, storedPath: rel };
+    put({ scope: 'personal', userId: owner.id }, { id, ext, name: name.slice(0, 500), kind: isVideoExt(ext) ? 'video' : 'image', size: st.size, taken: takenFromPath(rel, st.mtimeMs), th: false, album: '', added: Date.now() });
+    adopted++;
+  }
+  await saveHouse();
+  return { restored, adopted };
+}
 
 // ---- Thumbnails: made once, saved to disk, shared by scrolling requests and the background job.
 // At most two conversions run at a time. Requests from scrolling go ahead of the background job.
