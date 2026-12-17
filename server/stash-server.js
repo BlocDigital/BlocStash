@@ -1074,7 +1074,7 @@ async function repairApply(admin) {
 // At most two conversions run at a time. Requests from scrolling go ahead of the background job.
 const thumbInflight = new Map(), thumbFailed = new Set(); let thumbRunning = false, thumbsDone = 0, thumbWarned = false, thumbSaveTimer = null;
 let convertActive = 0; const convertWait = [];
-const CONVERT_SLOTS = 2;
+const CONVERT_SLOTS = Math.max(2, Math.min(6, (os.cpus().length || 4) - 1)); // thumbnails are made in parallel, up to six at a time
 async function withConvertSlot(fn, urgent) {
   if (convertActive >= CONVERT_SLOTS) await new Promise(r => { if (urgent) convertWait.unshift(r); else convertWait.push(r) });
   convertActive++;
@@ -1132,10 +1132,14 @@ function kickThumbs() { if (thumbRunning) return; thumbRunning = true; setImmedi
 async function thumbLoop() {
   try {
     for (;;) {
-      const next = thumbItems()[0];
-      if (!next) break;
-      try { await makeThumb(next, false) } catch { }
-      await new Promise(r => setTimeout(r, 20));
+      // Newest photos first: they are the ones at the top of the gallery.
+      const batch = thumbItems().sort((a, b) => (b.taken || b.added || 0) - (a.taken || a.added || 0));
+      if (!batch.length) break;
+      for (const it of batch) {
+        if (it.th || thumbFailed.has(it.id)) continue;
+        try { await makeThumb(it, false) } catch { }
+        await new Promise(r => setTimeout(r, 20));
+      }
     }
   } finally {
     thumbRunning = false;

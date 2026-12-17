@@ -54,6 +54,8 @@
       --glass: rgba(255, 255, 255, .78);
       --sat: env(safe-area-inset-top, 0px);
       --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
       --ring: rgba(232, 176, 74, .28);
       --soft: 0 1px 2px rgba(16, 27, 34, .05), 0 10px 30px -14px rgba(16, 27, 34, .22)
     }
@@ -2323,7 +2325,10 @@
 
     #lb {
       position: fixed;
-      inset: 0;
+      left: 0;
+      right: 0;
+      top: var(--viewer-top, 0px);
+      height: var(--viewer-height, 100dvh);
       background: #000;
       z-index: 2000;
       display: none;
@@ -2380,6 +2385,7 @@
       -webkit-user-drag: none;
       transform-origin: center
     }
+    #track .slide video { touch-action: manipulation }
     #lb .lb-top {
       position: absolute;
       left: 0;
@@ -2389,7 +2395,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      padding: calc(var(--sat) + 14px) 16px 0;
+      padding: calc(var(--sat) + 14px) calc(var(--sar) + 16px) 0 calc(var(--sal) + 16px);
       z-index: 3;
       transition: opacity .25s
     }
@@ -2410,7 +2416,7 @@
       box-shadow: 0 14px 34px -10px rgba(0, 0, 0, .6);
       z-index: 3;
       transition: opacity .25s;
-      max-width: calc(100vw - 24px)
+      max-width: calc(100vw - var(--sal) - var(--sar) - 24px)
     }
 
     #lb .pill,
@@ -2492,10 +2498,17 @@
     #lb .lb-bottom-right .zoom-btn:disabled:hover { background: transparent }
     /* On phones the zoom pill sits just above the bottom bar, so it never pushes the other buttons out of view */
     @media (max-width: 760px) {
-      #lb .lb-bottom-right { position: absolute; right: 14px; bottom: calc(var(--sab) + 104px); margin: 0; gap: 6px; padding: 5px; border-radius: 26px; background: rgba(16, 20, 30, .6); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid rgba(255, 255, 255, .12); z-index: 3 }
+      #lb .lb-bottom-right { position: absolute; right: calc(var(--sar) + 14px); bottom: calc(var(--sab) + 104px); margin: 0; gap: 6px; padding: 5px; border-radius: 26px; background: rgba(16, 20, 30, .6); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid rgba(255, 255, 255, .12); z-index: 3 }
       #lb .lb-bottom-right .zoom-btn { border-radius: 20px }
     }
     @media (max-width: 760px) { #lb .lb-bottom-right .zoom-btn { min-width: 52px; padding: 0 12px; font-size: 20px } }
+    /* iPhone landscape: Dynamic Island/notch safe areas are on the left or right edge. */
+    @media (max-width: 900px) and (orientation: landscape) {
+      #lb .lb-top { padding-top: calc(var(--sat) + 8px); }
+      #lb .lb-bottom { max-width: calc(100vw - var(--sal) - var(--sar) - 32px); bottom: calc(var(--sab) + 8px); }
+      #lb .lb-bottom-right { right: calc(var(--sar) + 10px); bottom: calc(var(--sab) + 82px); }
+      #lb .pill, #lb .act { min-height: 42px; }
+    }
 
     #lb .lb-bottom-right .zoom-btn:active {
       transform: scale(.95);
@@ -2526,11 +2539,11 @@
     }
 
     #lb .arrow.left {
-      left: 16px
+      left: calc(var(--sal) + 16px)
     }
 
     #lb .arrow.right {
-      right: 16px
+      right: calc(var(--sar) + 16px)
     }
 
     #lb.ui-off .lb-top,
@@ -2541,7 +2554,7 @@
     }
 
     /* Full-size photo on phones: stays inside the app, with its own Close button */
-    #fullView { position: fixed; inset: 0; z-index: 2100; background: #000; color: #fff }
+    #fullView { position: fixed; left: 0; right: 0; top: var(--viewer-top, 0px); height: var(--viewer-height, 100dvh); z-index: 2100; background: #000; color: #fff; overflow: hidden }
     #fullView[hidden] { display: none }
     #fullView .fv-media { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--sat, 0px) + 64px) 8px calc(var(--sab, 0px) + 72px); box-sizing: border-box }
     #fullView .fv-media img, #fullView .fv-media video { max-width: 100%; max-height: 100%; object-fit: contain; display: block }
@@ -2610,7 +2623,7 @@
     <header>
       <div class="header-left">
         <h1>BlocStash<span id="logoSquare" aria-hidden="true"></span><span id="versionBadge"
-            aria-label="Version 4.4">v4.4</span></h1><span id="meta"></span><select id="library"
+            aria-label="Version 4.4.2">v4.4.2</span></h1><span id="meta"></span><select id="library"
           aria-label="Library">
           <option value="personal">Personal</option>
           <option value="shared">Shared</option>
@@ -2742,6 +2755,21 @@
   <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
   <script>
     const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e };
+    // Keep fixed media overlays aligned to the actually visible iOS viewport as Safari's bars expand/collapse.
+    function syncViewerViewport() {
+      const vv = window.visualViewport;
+      const top = vv ? Math.max(0, vv.offsetTop) : 0;
+      const height = vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight);
+      document.documentElement.style.setProperty("--viewer-top", `${top}px`);
+      document.documentElement.style.setProperty("--viewer-height", `${height}px`);
+    }
+    syncViewerViewport();
+    window.addEventListener("resize", syncViewerViewport, { passive: true });
+    window.addEventListener("orientationchange", () => setTimeout(syncViewerViewport, 80), { passive: true });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncViewerViewport, { passive: true });
+      window.visualViewport.addEventListener("scroll", syncViewerViewport, { passive: true });
+    }
     const LS = localStorage, TABS = [["photos", "Photos", "<rect x='3' y='3' width='18' height='18' rx='3'/><circle cx='9' cy='9' r='2'/><path d='M21 16l-5-5-9 9'/>"], ["map", "Map", "<path d='M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z'/><circle cx='12' cy='10' r='2.5'/>"], ["albums", "Albums", "<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M6 4h12'/>"], ["fav", "Favorites", "<path d='M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z'/>"]];
     let cfg = JSON.parse(LS.getItem("stash.cfg") || "null"), idx = { items: [] }, tab = "photos", album = "", q = "", sel = null, selectionAnchor = null, view = [], cur = 0, show = null, map = null, cluster = null, pick = null, fitted = false, st, tt;
     const api = p => cfg.url + "/api/" + p, H = () => ({ Authorization: "Bearer " + cfg.token });
@@ -2812,7 +2840,7 @@
     }
     async function showFullRes(it) {
       const fv = $("#fullView"), media = $("#fvMedia"), share = $("#fvShare");
-      closeFull(); fv.hidden = false; share.hidden = true;
+      closeFull(); syncViewerViewport(); fv.hidden = false; share.hidden = true;
       media.textContent = ""; media.append(el("p", "", "Loading full size…"));
       try {
         const blob = await fullBlob(it);
@@ -3333,9 +3361,10 @@
       else { P.dataset.r = "cur"; C.dataset.r = "next"; N.dataset.r = "prev" }
       cur = modIdx(cur + dir);
       setTrack(0, false);
+      $("#lb").classList.remove("ui-off");
       layoutSlides(); updateLbUI();
     }
-    function openLb(list, i) { view = list; cur = i; setTrack(0, false); resetImgZoom(); $("#lb").classList.add("open"); layoutSlides(); updateLbUI() }
+    function openLb(list, i) { view = list; cur = i; setTrack(0, false); resetImgZoom(); $("#lb").classList.remove("ui-off"); $("#lb").classList.add("open"); syncViewerViewport(); layoutSlides(); updateLbUI() }
     function paint() { if (!view.length) return closeLb(); layoutSlides(); updateLbUI() }
     function updateLbUI() {
       const it = view[cur]; if (!it) return;
@@ -3385,8 +3414,21 @@ lbZoomIn.onclick=()=>{const next=IMG_ZOOM.find(z=>z>imgScale+0.05);if(next){imgS
 lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.05);if(prev){imgScale=prev;if(imgScale<=1){panX=0;panY=0}applyImgZoom(true);if(isPhoneView())$("#lb").classList.add("ui-off")}};
 
 // Swipe, pinch-zoom/pan, and mobile tap-to-hide controls.
-    let drag = null, lbPinch = null, lbJustPinched = false;
+    let drag = null, lbPinch = null, lbJustPinched = false, lastLbMotionAt = 0;
     const trackEl = $("#track"), lbPts = new Map();
+    function toggleLbControls() {
+      const lb = $("#lb");
+      if (!lb.classList.contains("open")) return;
+      lb.classList.toggle("ui-off");
+    }
+    // Click is more reliable than pointerup for taps on a zoomed image in iOS Safari/PWA.
+    // Swipes and pans do not generate a click, so they cannot accidentally reveal/hide the controls.
+    trackEl.addEventListener("click", e => {
+      if (!isPhoneView() || e.detail === 0) return;
+      if (e.target?.closest?.(".lb-top, .lb-bottom, .arrow, button, a")) return;
+      if (performance.now() - lastLbMotionAt < 120) return;
+      toggleLbControls();
+    });
     const lbPinchDist = () => { const v = [...lbPts.values()]; return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) };
     const lbPinchMid = () => { const v = [...lbPts.values()]; return { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2 } };
     trackEl.addEventListener("pointerdown", e => {
@@ -3418,6 +3460,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
       if (!drag || e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.dx = dx; drag.dy = dy;
+      if (Math.hypot(dx, dy) >= 8) lastLbMotionAt = performance.now();
       if (drag.pan) { panX = drag.px + dx; panY = drag.py + dy; applyImgZoom(false); e.preventDefault(); return; }
       if (!drag.lock && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) drag.lock = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
       if (drag.lock === "h") { setTrack(dx, false); e.preventDefault() }
@@ -3438,9 +3481,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
         settle(commit ? (d.dx < 0 ? 1 : -1) : 0);
         return;
       }
-      if (!lbJustPinched && (d.touch || isPhoneView()) && Math.hypot(d.dx, d.dy) < 10 && performance.now() - d.t < 350 && !e?.target?.closest?.("video")) {
-        $("#lb").classList.toggle("ui-off");
-      }
+      // Tap-to-toggle is handled by the click event above; this path only completes gestures.
     };
     trackEl.addEventListener("pointerup", endDrag);
     trackEl.addEventListener("pointercancel", endDrag);
