@@ -408,6 +408,15 @@ iPhones save photos as HEIC, which many PC browsers cannot show. BlocStash handl
 
 ## CHANGELOG
 
+## v4.5 – Media filtering, view caching, and windowed dense layouts
+
+- **Filter by media type.** The bar now has an **All / Photos / Videos** segment selector. Tapping the chosen option expands the list; tapping another option switches the filter and collapses the list. The active filter shows as a chip with a quick dismiss.
+- **Native grid-style selector.** The zoom controls now include a `<select>` dropdown (Grid, Dense, Months, Years) that uses the platform's native picker on mobile, alongside the existing **−** / **+** buttons.
+- **Views are cached when switching zoom levels.** Switching between Grid, Dense, Months and Years (and back) reuses the previously built view instead of rebuilding it from scratch. A cached view is dropped when the data, filters or search change. Up to five cached views are kept.
+- **Windowed rendering for Dense layout too.** Both Grid and Dense now use the windowed renderer: the first screenful builds instantly, the next 500 tiles load ahead, and a spacer keeps the scrollbar length correct for the rest.
+- **Map markers update only when needed.** Markers are only re-built when the underlying item list or epoch changes, avoiding unnecessary re-renders. Marker clusters now use chunked loading.
+- **Loading tiles get a background colour.** Empty loading tiles now show a subtle background placeholder while images load.
+- Updated the service-worker shell cache to v73.
 
 ## v4.4.3 – Mobile double-tap zoom and page-scroll handling
 
