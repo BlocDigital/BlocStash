@@ -2718,11 +2718,11 @@
               <path d="M12 3v12m-5-5 5 5 5-5" />
               <path d="M5 17v3h14v-3" />
               <path d="M3 12a9 9 0 0 1 16-6" />
-            </svg></span><span id="uploadTitle">Preparing your photos…</span></div><button id="uploadHide"
+            </svg></span><span id="uploadTitle">Preparing your media…</span></div><button id="uploadHide"
           type="button">Hide</button>
       </div>
       <div class="updetail" id="uploadDetail">
-        <div class="upline" id="uploadName">Preparing your photo library for backup.</div>
+        <div class="upline" id="uploadName">Preparing your media library for backup.</div>
         <div class="upline" id="uploadBytes"></div>
         <div class="upline" id="uploadRate"></div>
         <div class="upline" id="uploadEta"></div>
@@ -2733,10 +2733,10 @@
       <div class="upstats"><span id="uploadCount">0 completed</span><span id="uploadRemaining">0 remaining</span></div>
       <div class="upfoot" id="uploadFoot">Your selected files are being added to your library.</div>
       <div class="upwarning">
-        <div class="upactions"><button id="uploadResume" class="upbtn" type="button" hidden>Choose photos to
+        <div class="upactions"><button id="uploadResume" class="upbtn" type="button" hidden>Choose media to
             resume</button><button id="uploadCancel" class="upbtn danger" type="button">Cancel import</button></div>
         <b>Keep BlocStash open during sync.</b> Minimising the app can continue to work, but closing the browser
-        tab/window or force-closing the app stops the upload. Reopen BlocStash and select the same photos again to
+        tab/window or force-closing the app stops the upload. Reopen BlocStash and select the same media again to
         resume from the remaining files.
       </div>
     </section>
@@ -3772,7 +3772,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
     function updateUploadProgress(state) {
       const done = state.saved + state.skipped, percent = state.total ? Math.min(100, Math.round(done / state.total * 100)) : 0;
       const mb = n => (n / 1048576).toFixed(1) + " MB";
-      $("#uploadTitle").textContent = state.finished ? (state.failed ? "Sync finished with errors" : "Library backup complete") : state.preparing ? "Preparing your library…" : "Backing up your photos";
+      $("#uploadTitle").textContent = state.finished ? (state.failed ? "Sync finished with errors" : "Library backup complete") : state.preparing ? "Preparing your library…" : "Backing up your media";
       const rowName = $("#uploadName"), rowBytes = $("#uploadBytes"), rowRate = $("#uploadRate"), rowEta = $("#uploadEta");
       if (state.finished) {
         rowName.textContent = `${state.saved} saved${state.skipped ? ` · ${state.skipped} already present` : ""}${state.failed ? ` · ${state.failed} need retry` : ""}`;
@@ -3799,9 +3799,9 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
     function closeImportDialog() { if (importReview?.files) for (const x of importReview.files) if (x.previewUrl) URL.revokeObjectURL(x.previewUrl); $("#dlg").classList.remove("open"); $("#card").className = ""; importReview = null }
     function chooseDevicePhotos() { Awake.prime(); const picker = $("#file"); picker.value = ""; picker.click() }
     function openImportWorkspace() {
-      if (uploadRunning && uploadHidden) { uploadHidden = false; $("#uploadPanel").hidden = false; return }
+      if (uploadRunning) { uploadHidden = false; $("#uploadPanel").hidden = false; return }
       importReview = { files: [] }; importFilter = "all";
-      const c = $("#card"); c.textContent = ""; c.className = "import-dialog"; c.append(el("h2", "", "Import photos and videos"), el("div", "modal-body"), el("div", "acts")); $("#dlg").classList.add("open"); renderImportDialog();
+      const c = $("#card"); c.textContent = ""; c.className = "import-dialog"; c.append(el("h2", "", "Import media"), el("div", "modal-body"), el("div", "acts")); $("#dlg").classList.add("open"); renderImportDialog();
     }
     // Small previews (240 px) only for the rows on screen, one at a time, so a large selection stays light on old phones.
     let previewObserver = null; const previewQueue = []; let previewBusy = false;
