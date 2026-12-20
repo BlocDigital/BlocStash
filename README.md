@@ -408,6 +408,34 @@ iPhones save photos as HEIC, which many PC browsers cannot show. BlocStash handl
 
 ## CHANGELOG
 
+
+## v4.4.3 – Mobile double-tap zoom and page-scroll handling
+
+- Disabled browser double-tap zoom on the app surface using CSS `touch-action: manipulation`; this avoids relying on non-standard JavaScript touch-event cancellation.
+- Prevented the document itself from scrolling or rubber-banding outside the app viewport.
+- Kept the library and modal content areas independently scrollable, so normal browsing and long lists continue to work.
+- Preserved the viewer's own gesture handling, including photo pinch-to-zoom and swipe navigation.
+- Left the viewport meta tag unchanged so accessibility zoom settings are not globally disabled.
+- Updated the service-worker shell cache to v71.
+
+## v4.4.2 – iOS viewer controls and safe areas
+
+- Fixed tap-to-toggle controls when a photo is zoomed. Tap handling now uses the click event while pointer events remain responsible for panning, swiping and pinch zoom.
+- Applied the same tap behaviour to photo and video slides.
+- Added iOS safe-area spacing for the top and bottom controls and for left/right edges in landscape orientation.
+- Accounts for Dynamic Island/notch and status-bar insets when an iPhone is rotated sideways.
+- Updated the service-worker cache version so devices fetch the revised viewer.
+
+
+## v4.4.1 viewer controls and iOS full-screen update
+
+- Unified mobile tap handling in the photo/video viewer so tapping the media area toggles the viewer controls for both photos and videos.
+- Viewer controls are restored when opening the viewer and when moving to another item.
+- Improved touch handling on video surfaces while retaining native video playback controls.
+- Added Visual Viewport tracking so the viewer and full-resolution overlay follow the actually visible iOS screen area as Safari's browser bars move or the device rotates.
+- Updated the viewer overlays to use the dynamic viewport dimensions while respecting the existing iOS safe-area insets.
+- Bumped the service-worker shell cache to v69 so devices fetch the updated viewer.
+
 ## v4.4 update
 
 - **Deleting from Personal removes from Shared too.** Deleting a photo or video from your Personal library now also removes it from the Shared library and moves its files to Trash (recoverable for 30 days). Deleting or unsharing from Shared still keeps your Personal copy.
@@ -472,31 +500,3 @@ iPhones save photos as HEIC, which many PC browsers cannot show. BlocStash handl
 - Added password changes, personal recovery keys for every member, and an administrator master recovery key that can reset any household account.
 - Recovery keys are shown once when generated; generating replacements invalidates the previous keys.
 - Updated the app version indicator and service worker cache to v4.1.4 / v37.
-
-## v4.4.1 viewer controls and iOS full-screen update
-
-- Unified mobile tap handling in the photo/video viewer so tapping the media area toggles the viewer controls for both photos and videos.
-- Viewer controls are restored when opening the viewer and when moving to another item.
-- Improved touch handling on video surfaces while retaining native video playback controls.
-- Added Visual Viewport tracking so the viewer and full-resolution overlay follow the actually visible iOS screen area as Safari's browser bars move or the device rotates.
-- Updated the viewer overlays to use the dynamic viewport dimensions while respecting the existing iOS safe-area insets.
-- Bumped the service-worker shell cache to v69 so devices fetch the updated viewer.
-
-
-## v4.4.2 – iOS viewer controls and safe areas
-
-- Fixed tap-to-toggle controls when a photo is zoomed. Tap handling now uses the click event while pointer events remain responsible for panning, swiping and pinch zoom.
-- Applied the same tap behaviour to photo and video slides.
-- Added iOS safe-area spacing for the top and bottom controls and for left/right edges in landscape orientation.
-- Accounts for Dynamic Island/notch and status-bar insets when an iPhone is rotated sideways.
-- Updated the service-worker cache version so devices fetch the revised viewer.
-
-
-## v4.4.3 – Mobile double-tap zoom and page-scroll handling
-
-- Disabled browser double-tap zoom on the app surface using CSS `touch-action: manipulation`; this avoids relying on non-standard JavaScript touch-event cancellation.
-- Prevented the document itself from scrolling or rubber-banding outside the app viewport.
-- Kept the library and modal content areas independently scrollable, so normal browsing and long lists continue to work.
-- Preserved the viewer's own gesture handling, including photo pinch-to-zoom and swipe navigation.
-- Left the viewport meta tag unchanged so accessibility zoom settings are not globally disabled.
-- Updated the service-worker shell cache to v71.

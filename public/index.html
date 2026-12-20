@@ -278,6 +278,12 @@
       transition: border-color .15s, box-shadow .15s
     }
 
+    #mediaSeg { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); margin-left: 8px }
+    #mediaSeg button { font: 600 13px/1 Body, system-ui, sans-serif; color: var(--mut); background: transparent; border: 0; border-radius: 999px; padding: 8px 12px; min-height: 32px; cursor: pointer; white-space: nowrap }
+    #mediaSeg button[aria-pressed="true"] { background: var(--sun); color: #1b1405 }
+    /* collapsed: only the chosen option shows; expanded: all three */
+    #mediaSeg button[aria-pressed="false"] { display: none }
+    #mediaSeg.open button[aria-pressed="false"] { display: inline-block }
     #q::placeholder {
       color: var(--mut)
     }
@@ -332,7 +338,7 @@
     main {
       flex: 1;
       overflow: auto;
-      padding-bottom: 170px;
+      padding-bottom: calc(var(--sab, 0px) + 104px);
       scrollbar-width: thin;
       scrollbar-color: var(--line) transparent
     }
@@ -405,7 +411,10 @@
       to { transform: rotate(360deg) }
     }
 
-    .tile.loading,
+    .tile.loading {
+      background: var(--line);
+    }
+
     .tile.skel,
     .zc .cv.loading,
     .alb .cv.loading {
@@ -414,7 +423,6 @@
       animation: tileShimmer 1.3s ease-in-out infinite;
     }
 
-    .tile.loading::after,
     .zc .cv.loading::after,
     .alb .cv.loading::after,
     #track .slide.loading::after {
@@ -2014,6 +2022,10 @@
       display: none
     }
 
+    #zoomBar button[hidden], #zoomBar span[hidden] {
+      display: none
+    }
+
     #zoomBar button {
       width: 36px;
       height: 36px;
@@ -2035,6 +2047,25 @@
     #zoomBar button:active {
       transform: scale(.94)
     }
+
+    /* Grid style dropdown (native select, so the phone shows its own picker) */
+    #zoomSel {
+      font: 700 13px/1 Body, system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--surf);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 34px 10px 14px;
+      min-height: 40px;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, var(--mut) 50%), linear-gradient(135deg, var(--mut) 50%, transparent 50%);
+      background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat
+    }
+    #zoomSel:focus { outline: none; box-shadow: 0 0 0 4px var(--ring) }
 
     #zlab {
       min-width: 66px;
@@ -2645,9 +2676,10 @@
     </header>
     <div id="bar">
       <div class="brow"><input id="q" type="search" placeholder="Search" aria-label="Search">
-        <div id="zoomBar" hidden><button id="zout" type="button"
-            aria-label="Zoom out to months and years">&minus;</button><span id="zlab"
-            aria-live="polite">Grid</span><button id="zin" type="button" aria-label="Zoom in">+</button></div>
+        <div id="mediaSeg" role="group" aria-label="Show">
+          <button type="button" data-m="all" aria-pressed="true">All</button><button type="button" data-m="photos" aria-pressed="false">Photos</button><button type="button" data-m="videos" aria-pressed="false">Videos</button>
+        </div>
+        <div id="zoomBar" hidden><select id="zoomSel" aria-label="Grid style"><option value="0">Grid</option><option value="1">Dense</option><option value="2">Months</option><option value="3">Years</option></select><button id="zout" type="button" hidden aria-hidden="true" tabindex="-1">&minus;</button><span id="zlab" hidden aria-live="polite">Grid</span><button id="zin" type="button" hidden aria-hidden="true" tabindex="-1">+</button></div>
       </div>
       <div id="crumb"></div>
     </div>
@@ -2932,6 +2964,30 @@
       winLo = lo; winHi = hi; preloadWindow(); if (growGrid) growGrid();
     });
     function resetTiles() { io.disconnect(); visibleTiles.clear(); gridTiles = []; winLo = 0; winHi = 60; growGrid = null }
+    // Built views are kept, so switching between Grid, Dense, Months and Years (and back) does not rebuild them. A kept view is
+    // dropped as soon as the data, the filters or the search change (the key below covers all of them), and while selecting.
+    const viewCache = new Map(); let activeKey = null, activeShown = [], viewSeq = 0;
+    const newToken = () => (gridToken = ++viewSeq);
+    const viewKey = () => [tab, zoomLevel, zoomFocus ? zoomFocus.y + "." + zoomFocus.m : "", album, mediaFilter, q, searchFilters.join("\u0001"), dataEpoch, indexSignature()].join("|");
+    function dropView(k) { const v = viewCache.get(k); if (v) for (const im of v.gridTiles) if (im) io.unobserve(im); viewCache.delete(k) }
+    function clearViews() { for (const k of [...viewCache.keys()]) dropView(k); activeKey = null }
+    function stashView() {
+      if (!activeKey) return;
+      const m = $("#main");
+      viewCache.set(activeKey, { nodes: [...m.childNodes], gridTiles, winLo, winHi, growGrid, view, shown: activeShown, scroll: m.scrollTop, token: gridToken });
+      activeKey = null;
+      while (viewCache.size > 5) dropView(viewCache.keys().next().value);
+    }
+    function restoreView(v, key) {
+      const m = $("#main"); viewCache.delete(key);
+      m.textContent = ""; m.append(...v.nodes);
+      io.disconnect(); visibleTiles.clear();
+      gridTiles = v.gridTiles; winLo = v.winLo; winHi = v.winHi; growGrid = v.growGrid; view = v.view; gridToken = v.token; activeKey = key; activeShown = v.shown;
+      for (const im of gridTiles) if (im) io.observe(im);
+      m.scrollTop = v.scroll;
+      if (growGrid) growGrid();
+      return v.shown;
+    }
     let scrollTick = false;
     document.addEventListener("scroll", () => { if (scrollTick) return; scrollTick = true; requestAnimationFrame(() => { scrollTick = false; if (growGrid) growGrid() }) }, { passive: true, capture: true });
     const when = i => i.taken || i.added, fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
@@ -2980,10 +3036,12 @@
     };
 
     // ---- drive I/O
-    const load = () => D.load();
+    let dataEpoch = 0;
+    const indexSignature = () => idx.items.length + ":" + idx.items.reduce((h, i) => (h * 31 + i.id.charCodeAt(0) + (i.fav ? 7 : 0) + (i.album ? i.album.length : 0)) | 0, 0);
+    const load = async () => { const before = indexSignature(); const r = await D.load(); if (indexSignature() !== before) { dataEpoch++; clearViews() } return r };
     let saveChain = Promise.resolve();
-    const flushSave = () => { clearTimeout(st); saveChain = saveChain.catch(() => { }).then(() => D.saveIdx()); return saveChain };
-    const save = () => { clearTimeout(st); st = setTimeout(() => flushSave().catch(() => toast("Couldn’t save your library index. Keep this page open and retry.")), 350) };
+    const flushSave = () => { dataEpoch++; clearViews(); clearTimeout(st); saveChain = saveChain.catch(() => { }).then(() => D.saveIdx()); return saveChain };
+    const save = () => { dataEpoch++; clearViews(); clearTimeout(st); st = setTimeout(() => flushSave().catch(() => toast("Couldn’t save your library index. Keep this page open and retry.")), 350) };
     async function remove(its) {
       const unique = [...new Map(its.map(it => [it.id, it])).values()], ids = new Set(unique.map(it => it.id));
       const before = idx.items; idx.items = before.filter(it => !ids.has(it.id));
@@ -3071,12 +3129,27 @@
     }
     function vis() {
       const terms = [...searchFilters, ...(q ? [q] : [])].map(x => x.toLowerCase());
+      const kindOk = i => mediaFilter === "all" || (mediaFilter === "videos" ? i.kind === "video" : i.kind !== "video");
       if (terms.length) fillPlaceCache();
-      return idx.items.filter(i => (!album || i.album === album) && (tab !== "fav" || i.fav) && terms.every(s => i.name.toLowerCase().includes(s) || (i.album || "").toLowerCase().includes(s) || dateText(when(i)).includes(s) || locText(i).includes(s))).sort((a, b) => when(b) - when(a));
+      return idx.items.filter(i => (!album || i.album === album) && (tab !== "fav" || i.fav) && kindOk(i) && terms.every(s => i.name.toLowerCase().includes(s) || (i.album || "").toLowerCase().includes(s) || dateText(when(i)).includes(s) || locText(i).includes(s))).sort((a, b) => when(b) - when(a));
     }
     // Desktop drag selection rectangle; modifier-click selection remains available.
     const marquee = document.getElementById("selectionMarquee");
     let dragSelect = null, suppressTileClick = false;
+    // "All", "Photos" or "Videos". Applies to every view; the choice is kept while the app is open.
+    let mediaFilter = "all";
+    function setMediaFilter(m) {
+      mediaFilter = m;
+      for (const b of document.querySelectorAll("#mediaSeg button")) b.setAttribute("aria-pressed", String(b.dataset.m === m));
+      render();
+    }
+    // Tapping the chosen option expands the list (or collapses it again); tapping another option chooses it and collapses.
+    document.getElementById("mediaSeg").addEventListener("click", e => {
+      const b = e.target.closest("button[data-m]"); if (!b) return;
+      const seg = document.getElementById("mediaSeg");
+      if (b.dataset.m === mediaFilter) { seg.classList.toggle("open"); return }
+      seg.classList.remove("open"); setMediaFilter(b.dataset.m);
+    });
     // While selecting by dragging, the grid scrolls when the pointer is near the top or bottom edge (like iOS).
     // The closer to the edge, the faster it scrolls. The selection rectangle stays anchored to where the drag started.
     function edgeScroll() {
@@ -3160,6 +3233,7 @@
     const monthKey = d => `${d.getFullYear()}-${d.getMonth()}`;
     function updateZoomBar() {
       const lab = $("#zlab"); if (lab) lab.textContent = ZOOM_NAMES[zoomLevel];
+      const dd = $("#zoomSel"); if (dd) dd.value = String(zoomLevel);
       const o = $("#zout"), i = $("#zin"); if (o) o.disabled = zoomLevel >= 3; if (i) i.disabled = zoomLevel <= 0;
     }
     function zoomOut() { if (zoomLevel >= 3) return; if (zoomLevel === 1) zoomFocus = zoomFocus ? { y: zoomFocus.y } : null; if (zoomLevel === 2) zoomFocus = null; zoomLevel++; render() }
@@ -3173,13 +3247,9 @@
       return items;
     }
     function denseGrid(items) {
-      const m = $("#main"); view = items; let key = "", g;
+      const m = $("#main"); view = items;
       if (!items.length) { m.append(el("div", "empty", "No photos here.")); return }
-      items.forEach((it, i) => {
-        const k = new Date(when(it)).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-        if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid dense"); m.append(g) } g.append(tile(it, items, i))
-      });
-      preloadWindow();
+      windowed(m, items, "grid dense", newToken());
     }
     function cardGrid(items, kind) {
       const m = $("#main"), groups = new Map();
@@ -3203,6 +3273,7 @@
       m.append(wrap);
     }
     $("#zin").onclick = zoomIn; $("#zout").onclick = zoomOut;
+    $("#zoomSel").onchange = e => { const n = Number(e.target.value); if (n !== zoomLevel) { zoomLevel = n; zoomFocus = null; render() } };
     // Pinch on the grid: fingers closing together zooms out, spreading apart zooms back in.
     const pinchPts = new Map(); let pinchBase = 0, pinched = false;
     const pinchDist = () => { const v = [...pinchPts.values()]; return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) };
@@ -3225,12 +3296,12 @@
     const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }), monthLabels = new Map();
     function monthLabel(t) { const d = new Date(t), k = d.getFullYear() * 12 + d.getMonth(); let v = monthLabels.get(k); if (v === undefined) { v = monthFormat.format(d); monthLabels.set(k, v) } return v }
     let gridToken = 0;
-    function grid(list) {
-      if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); resetTiles(); m.textContent = ""; view = list; const token = ++gridToken;
-      if (!list.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", tab === "fav" ? "No favorites yet" : q || album ? "Nothing found" : "No moments yet"), tab === "fav" ? "Tap the heart on a photo you love." : q || album ? "Try a different search." : "Tap the camera to add your first photos."); m.append(e); return list }
+    // Builds a large list in a window: the first screenful at once, then up to 500 tiles past the visible ones, with a spacer for the
+    // rest. More tiles are built as the user scrolls toward it. Used by both the Grid and Dense views.
+    function windowed(m, list, cls, token) {
       // The first screenful is built at once; the rest follow in small batches so thumbnails can start loading straight away.
       let key = "", g, next = 0;
-      const build = limit => { for (; next < list.length && next < limit; next++) { const it = list[next], k = monthLabel(when(it)); if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", "grid"); m.append(g) } g.append(tile(it, list, next)) } };
+      const build = limit => { for (; next < list.length && next < limit; next++) { const it = list[next], k = monthLabel(when(it)); if (k !== key) { key = k; m.append(el("div", "mh", k)); g = el("div", cls); m.append(g) } g.append(tile(it, list, next)) } };
       // Only a window of a large library is built: the tiles on screen plus up to 500 after them. A spacer stands in for the
       // rest so the scrollbar keeps its length, and more tiles are built as the user scrolls toward it.
       const AHEAD = 500, spacer = el("div", "grid-tail");
@@ -3253,6 +3324,11 @@
         step();
       };
       growGrid = fill; build(160); preloadWindow(); updateTail(); fill();
+    }
+    function grid(list) {
+      if (tab === "photos" && zoomLevel > 0 && list.length) return zoomGrid(list); const m = $("#main"); resetTiles(); m.textContent = ""; view = list; const token = newToken();
+      if (!list.length) { const e = el("div", "empty"), a = el("div", "art"); a.innerHTML = SCENE; e.append(a, el("b", "", tab === "fav" ? "No favorites yet" : q || album ? "Nothing found" : "No moments yet"), tab === "fav" ? "Tap the heart on a photo you love." : q || album ? "Try a different search." : "Tap the camera to add your first photos."); m.append(e); return list }
+      windowed(m, list, "grid", token);
       return list;
     }
     function albums() {
@@ -3266,6 +3342,7 @@
     }
 
     function pin(it, n) { const d = el("div", "pin"), i = el("img"); i.loading = "lazy"; U(it, 1).then(u => { i.src = u }).catch(() => { }); i.alt = ""; d.append(i); if (n) d.append(el("b", "", n)); return d }
+    let mapSig = "";
     function drawMap(focus) {
       const box = $("#map"); box.style.display = "block";
       if (!window.L) { $("#mapnote").textContent = "The map needs an internet connection."; return }
@@ -3273,18 +3350,23 @@
         map = L.map("map", { zoomControl: false }).setView([25, 10], 2); L.control.zoom({ position: "topright" }).addTo(map);
         const dk = matchMedia("(prefers-color-scheme: dark)"), tl = () => L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${dk.matches ? "dark_all" : "voyager"}/{z}/{x}/{y}{r}.png?key=cb1_5frk_1_5e8928d69378af5bea9cab09`, { subdomains: "abcd", maxZoom: 20, attribution: "© OpenStreetMap contributors © CARTO", referrerPolicy: "strict-origin-when-cross-origin" });
         let base = tl().addTo(map); dk.onchange = () => { map.removeLayer(base); base = tl().addTo(map) };
-        cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 60, iconCreateFunction: c => { const k = c.getAllChildMarkers(); return L.divIcon({ className: "", html: pin(k[0].options.item, k.length), iconSize: [52, 52] }) } }).addTo(map);
+        cluster = L.markerClusterGroup({ chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 60, iconCreateFunction: c => { const k = c.getAllChildMarkers(); return L.divIcon({ className: "", html: pin(k[0].options.item, k.length), iconSize: [52, 52] }) } }).addTo(map);
         map.on("click", e => { if (!pick) return; pick.lat = e.latlng.lat; pick.lng = e.latlng.lng; pick = null; save(); toast("Location saved"); drawMap() })
       }
-      setTimeout(() => map.invalidateSize(), 0); cluster.clearLayers();
+      setTimeout(() => map.invalidateSize(), 0);
       const geo = idx.items.filter(i => i.lat != null).sort((a, b) => when(b) - when(a));
-      geo.forEach((it, k) => cluster.addLayer(L.marker([it.lat, it.lng], { icon: L.divIcon({ className: "", html: pin(it), iconSize: [48, 48] }), item: it }).on("click", () => openLb(geo, k))));
+      const sig = geo.length + ":" + dataEpoch + ":" + geo.reduce((h, i) => (h * 31 + i.id.charCodeAt(0) + Math.round(i.lat * 1000) + Math.round(i.lng * 1000)) | 0, 0);
+      if (sig !== mapSig) {
+        mapSig = sig; cluster.clearLayers();
+        cluster.addLayers(geo.map((it, k) => L.marker([it.lat, it.lng], { icon: L.divIcon({ className: "", html: pin(it), iconSize: [48, 48] }), item: it }).on("click", () => openLb(geo, k))));
+      }
       $("#mapnote").textContent = pick ? "Tap the map to place this item" : `${geo.length} of ${idx.items.length} have a location`;
       if (focus) map.setView([focus.lat, focus.lng], 16); else if (geo.length && !fitted) { map.fitBounds(cluster.getBounds().pad(.25), { maxZoom: 14 }); fitted = true }
     }
 
     function render() {
       if (!cfg) return;
+      stashView();
       // Each user's grid style (zoom level) is restored from the last time they used the app, and saved on every change.
       const zu = (cfg.user && cfg.user.id) || "local";
       if (zoomUser !== zu) { zoomUser = zu; zoomLevel = Math.min(3, Math.max(0, Number(LS.getItem("stash.zoom." + zu)) || 0)); zoomFocus = null }
@@ -3298,14 +3380,18 @@
       const cr = $("#crumb"); cr.textContent = "";
       if (album) { const c = el("button", "chip", "Album: " + album + "  ✕"); c.onclick = () => { album = ""; render() }; cr.append(c) }
       if (tab === "photos" && zoomLevel > 0 && zoomFocus) { const chip = el("button", "chip", zoomFocus.m != null ? `${new Date(zoomFocus.y, zoomFocus.m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}  ✕` : `${zoomFocus.y}  ✕`); chip.onclick = () => { zoomFocus = null; render() }; cr.append(chip) }
+      if (mediaFilter !== "all") { const c = el("button", "chip", `${mediaFilter === "videos" ? "Videos" : "Photos"}  ✕`); c.onclick = () => { setMediaFilter("all") }; cr.append(c) }
       for (const f of searchFilters) { const c = el("button", "chip", `${f}  ✕`); c.onclick = () => { searchFilters = searchFilters.filter(x => x !== f); render() }; cr.append(c) }
       if (q && (tab === "photos" || tab === "fav")) { const c = el("button", "chip add-chip", `+ Filter: ${q}`); c.onclick = () => addSearchFilter(q); cr.append(c) }
       if (tab === "map") drawMap(); else {
         $("#map").style.display = "none";
         if (tab === "albums") albums();
         else {
-          const shown = grid(vis()) || [];
-          if (q || searchFilters.length || album || (tab === "photos" && zoomFocus) || tab === "fav") {
+          const key = sel ? null : viewKey(), hit = key ? viewCache.get(key) : null;
+          let shown;
+          if (hit) shown = restoreView(hit, key);
+          else { shown = grid(vis()) || []; activeKey = key; activeShown = shown }
+          if (q || searchFilters.length || album || mediaFilter !== "all" || (tab === "photos" && zoomFocus) || tab === "fav") {
             cr.append(el("span", "crumb-count", `${shown.length} ${shown.length === 1 ? "memory" : "memories"} · ${fmt(shown.reduce((n, i) => n + (i.size || 0), 0))}`));
           }
         }
@@ -4118,7 +4204,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
     $("#cf").onsubmit = async e => { e.preventDefault(); const body = { username: $("#username").value.trim(), password: $("#password").value, rememberDays: $("#remember").checked ? 30 : 1 }; try { const r = await fetch($("#cf").dataset.invite ? '/api/household/join' : (authSetup ? '/api/auth/setup' : '/api/auth/login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify($("#cf").dataset.invite ? { ...body, code: $("#cf").dataset.invite } : body) }); if (!r.ok) { $("#err").textContent = await r.text(); return } const data = await r.json(); cfg = { mode: 'household', scope: 'personal', user: data.user }; LS.setItem('stash.cfg', JSON.stringify(cfg)); $("#password").value = ''; await boot() } catch (x) { $("#err").textContent = "Could not connect to BlocStash. Check that the server is running." } };
     let loadSeq = 0;
     $("#library").onchange = async () => { if (cfg?.mode !== 'household') return; cfg.scope = $("#library").value; LS.setItem('stash.cfg', JSON.stringify(cfg)); album = ''; sel = null; const seq = ++loadSeq; showGridSkeleton(); await load(); if (seq === loadSeq) render() };
-    $("#refreshBtn").onclick = async () => { const b = $("#refreshBtn"); if (!cfg || b.disabled) return; b.disabled = true; try { await load(); sel = null; render(); toast("Library refreshed"); checkRepair() } catch (e) { toast("Could not refresh the library. Check your connection.", 5000) } finally { b.disabled = false } };
+    $("#refreshBtn").onclick = async () => { const b = $("#refreshBtn"); if (!cfg || b.disabled) return; b.disabled = true; try { await load(); clearViews(); sel = null; render(); toast("Library refreshed"); checkRepair() } catch (e) { toast("Could not refresh the library. Check your connection.", 5000) } finally { b.disabled = false } };
     function showConnection(message) {
       root = null; files = null;
       $("#app").hidden = true; $("#conn").hidden = false;
@@ -4152,7 +4238,7 @@ lbZoomOut.onclick=()=>{const prev=[...IMG_ZOOM].reverse().find(z=>z<imgScale-0.0
       readSyncQueue().then(q => { if (q?.files?.some(x => x.status !== "done")) { const done = q.files.filter(x => x.status === "done").length, skipped = q.files.filter(x => x.status === "done" && x.skipped).length, pending = q.files.length - done; uploadState = { total: q.files.length, totalBytes: q.files.reduce((n, x) => n + x.size, 0), sentBytes: 0, saved: done - skipped, failed: 0, skipped, active: `${pending.toLocaleString()} files waiting — select the same photos to resume`, finished: false, preparing: false, paused: true }; uploadHidden = false; updateUploadProgress(uploadState) } }).catch(() => { });
     }
     $("#fn").hidden = true;
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (cfg) { flushImport().catch(() => { }); flushSave().catch(() => { }) } } else if (cfg && !sel) load().then(render).catch(() => { }) });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (cfg) { flushImport().catch(() => { }); flushSave().catch(() => { }) } } else if (cfg && !sel) { const before = indexSignature(); load().then(() => { if (indexSignature() !== before) render() }).catch(() => { }) } });
     window.addEventListener("pagehide", () => { if (st) clearTimeout(st); if (cfg) D.saveIdx().catch(() => { }) });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
     // Scanning the PC's QR code opens http://<pc>:8787/#t=TOKEN: pair automatically, then clear the token from the address bar.
