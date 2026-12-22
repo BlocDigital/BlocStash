@@ -39,9 +39,11 @@ id_ed25519
 
 # Cloud / deployment credentials
 .firebase/
+.firebase.json
 .firebaserc
 .firebase-debug.log
 firebase-debug.log
+firebase.json
 
 # Dependencies and generated output
 node_modules/
